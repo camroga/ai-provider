@@ -26,29 +26,28 @@ DONUT_LOCAL_DIR = MODELS_DIR / "donut-base-finetuned-docvqa"
 
 
 def download_whisper() -> None:
-    from transformers import pipeline
+    from huggingface_hub import snapshot_download
 
     print(f"[whisper] Downloading {WHISPER_MODEL_ID} …")
-    # Instantiate pipeline so all weights / configs are fetched
-    pipe = pipeline(
-        "automatic-speech-recognition",
-        model=WHISPER_MODEL_ID,
-        torch_dtype=torch.float32,  # fp32 for safe serialization across devices
+    # Download directly to disk without loading weights into RAM
+    snapshot_download(
+        repo_id=WHISPER_MODEL_ID,
+        local_dir=WHISPER_LOCAL_DIR,
+        local_dir_use_symlinks=False,  # copy actual files, not symlinks
     )
-    pipe.model.save_pretrained(WHISPER_LOCAL_DIR)
-    pipe.tokenizer.save_pretrained(WHISPER_LOCAL_DIR)
-    pipe.feature_extractor.save_pretrained(WHISPER_LOCAL_DIR)
     print(f"[whisper] Saved to {WHISPER_LOCAL_DIR}")
 
 
 def download_donut() -> None:
-    from transformers import DonutProcessor, VisionEncoderDecoderModel
+    from huggingface_hub import snapshot_download
 
     print(f"[donut] Downloading {DONUT_MODEL_ID} …")
-    processor = DonutProcessor.from_pretrained(DONUT_MODEL_ID)
-    model = VisionEncoderDecoderModel.from_pretrained(DONUT_MODEL_ID)
-    processor.save_pretrained(DONUT_LOCAL_DIR)
-    model.save_pretrained(DONUT_LOCAL_DIR)
+    # Download directly to disk without loading weights into RAM
+    snapshot_download(
+        repo_id=DONUT_MODEL_ID,
+        local_dir=DONUT_LOCAL_DIR,
+        local_dir_use_symlinks=False,
+    )
     print(f"[donut] Saved to {DONUT_LOCAL_DIR}")
 
 

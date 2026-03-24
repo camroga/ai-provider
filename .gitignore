@@ -166,3 +166,6 @@ cython_debug/
 
 # OS specific files
 .DS_Store
+
+# ML Models (too large for git — use scripts/download_models.py to fetch)
+models/
