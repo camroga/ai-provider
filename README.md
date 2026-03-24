@@ -43,16 +43,16 @@ brew install ffmpeg
 From the project root directory:
 
 ```bash
-uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
+uvicorn api.main:app --reload --host 127.0.0.1 --port 8081
 ```
 
-The server starts at **http://127.0.0.1:8000**.
+The server starts at **http://127.0.0.1:8081**.
 
 | Path | Description |
 |---|---|
-| `http://127.0.0.1:8000/` | Web UI dashboard |
-| `http://127.0.0.1:8000/api/v1/health` | Health check |
-| `http://127.0.0.1:8000/docs` | Interactive API docs (Swagger UI) |
+| `http://127.0.0.1:8081/` | Web UI dashboard |
+| `http://127.0.0.1:8081/api/v1/health` | Health check |
+| `http://127.0.0.1:8081/docs` | Interactive API docs (Swagger UI) |
 
 ---
 
@@ -105,7 +105,7 @@ all-in-ai-provider/
 
 **Request (curl):**
 ```bash
-curl -X POST http://127.0.0.1:8000/api/v1/transcript \
+curl -X POST http://127.0.0.1:8081/api/v1/transcript \
   -F "audio=@your_file.mp3"
 ```
 
@@ -132,7 +132,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/transcript \
 
 **Request (curl):**
 ```bash
-curl -X POST http://127.0.0.1:8000/api/v1/bill \
+curl -X POST http://127.0.0.1:8081/api/v1/bill \
   -F "image=@invoice.jpg"
 ```
 
