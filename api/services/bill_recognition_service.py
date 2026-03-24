@@ -16,11 +16,13 @@ def get_donut_pipeline():
     global _donut_processor, _donut_model
 
     if _donut_processor is None or _donut_model is None:
-        device = (
-            "mps"
-            if hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
-            else "cpu"
-        )
+        # Device priority: CUDA (Linux/Windows) > MPS (Mac) > CPU
+        if torch.cuda.is_available():
+            device = "cuda"
+        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            device = "mps"
+        else:
+            device = "cpu"
 
         _donut_processor = DonutProcessor.from_pretrained(MODEL_NAME)
 

@@ -9,13 +9,18 @@ _whisper_pipeline = None
 def get_whisper_pipeline():
     global _whisper_pipeline
     if _whisper_pipeline is None:
-        # Use mps on Mac if available, otherwise cpu
-        device = "mps" if hasattr(torch.backends, "mps") and torch.backends.mps.is_available() else "cpu"
+        # Device priority: CUDA (Linux/Windows) > MPS (Mac) > CPU
+        if torch.cuda.is_available():
+            device = "cuda"
+        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            device = "mps"
+        else:
+            device = "cpu"
         _whisper_pipeline = pipeline(
             "automatic-speech-recognition",
             model="openai/whisper-large-v3",
             device=device,
-            torch_dtype=torch.float16 if device == "mps" else torch.float32,
+            torch_dtype=torch.float16 if device in ("cuda", "mps") else torch.float32,
         )
     return _whisper_pipeline
 
