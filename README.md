@@ -38,6 +38,29 @@ brew install ffmpeg
 
 ---
 
+## Download Models
+
+Before running the server for the first time, download and cache both AI models locally.
+This only needs to be done **once per environment**:
+
+```bash
+python scripts/download_models.py
+```
+
+This saves both models under `models/` in the project root:
+
+```
+models/
+├── whisper-large-v3/
+└── donut-base-finetuned-docvqa/
+```
+
+> **Note:** Downloading requires an internet connection and will take a few minutes
+> depending on your bandwidth (~3 GB total). The server loads models from this local
+> directory at startup — no network calls are made at runtime.
+
+---
+
 ## How to Run the Server
 
 From the project root directory:
@@ -63,14 +86,19 @@ The project follows a **layered architecture** with a clear separation of concer
 ```
 all-in-ai-provider/
 ├── api/
-│   ├── main.py                          # App factory — wires routers & mounts UI
-│   ├── get_transcript_from_audio.py     # Presentation layer — audio endpoint
+│   ├── main.py                             # App factory — wires routers & mounts UI
+│   ├── get_transcript_from_audio.py        # Presentation layer — audio endpoint
 │   ├── get_bill_information_from_image.py  # Presentation layer — bill endpoint
+│   ├── infrastructure/
+│   │   └── model_registry.py               # Infrastructure layer — model loading & DI
 │   └── services/
-│       ├── transcript_service.py        # Domain layer — Whisper inference
-│       └── bill_recognition_service.py  # Domain layer — Donut inference
+│       ├── transcript_service.py           # Domain layer — Whisper inference logic
+│       └── bill_recognition_service.py     # Domain layer — Donut inference logic
+├── models/                                 # Local model cache (gitignored)
+├── scripts/
+│   └── download_models.py              # One-time model download script
 └── ui/
-    ├── index.html                       # Terminal-style single-page app
+    ├── index.html                          # Terminal-style single-page app
     ├── styles.css
     └── app.js
 ```
@@ -80,14 +108,15 @@ all-in-ai-provider/
 | Layer | Files | Responsibility |
 |---|---|---|
 | **Presentation** | `get_transcript_from_audio.py`, `get_bill_information_from_image.py` | HTTP routing, input validation, dependency injection |
-| **Domain / Services** | `services/transcript_service.py`, `services/bill_recognition_service.py` | AI model loading (singleton), inference, result formatting |
-| **Infrastructure** | `main.py` | App factory, router registration, static file mounting |
+| **Domain / Services** | `services/transcript_service.py`, `services/bill_recognition_service.py` | Pure inference logic — no model loading |
+| **Infrastructure** | `infrastructure/model_registry.py` | Load models from disk at startup; expose to DI layer |
+| **Application** | `main.py` | App factory, startup event, router registration, static file mounting |
 | **UI** | `ui/` | Static frontend served directly by FastAPI |
 
 ### Key Design Patterns
 
 - **Protocol-based interfaces** — Each router defines a `Protocol` (e.g. `IAudioTranscriptService`) so the service implementation is injected via FastAPI's `Depends`, making it easy to swap or mock.
-- **Singleton model loading** — Models are loaded once into a module-level global and reused across requests to avoid repeated expensive initialisation.
+- **Singleton model registry** — `ModelRegistry` is initialized once at startup via `@app.on_event("startup")` and holds all loaded models. Services receive models via constructor injection — zero loading at request time.
 - **Application factory** — `create_app()` in `main.py` builds and configures the `FastAPI` instance, keeping setup testable and separated from execution.
 
 ---

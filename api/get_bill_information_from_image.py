@@ -1,28 +1,52 @@
-from fastapi import APIRouter, UploadFile, File, Depends, HTTPException
+"""
+Presentation layer — Bill Recognition router.
+
+Dependency injection wires the pre-loaded Donut processor and model from
+ModelRegistry into BillRecognitionService. No model loading happens here.
+"""
+
+import logging
 from typing import Protocol
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+
+from .infrastructure.model_registry import model_registry
 from .services.bill_recognition_service import BillRecognitionService
 
-SUPPORTED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp", "image/tiff"}
+logger = logging.getLogger(__name__)
+
 SUPPORTED_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".tiff", ".tif")
 
 
-# --- Domain / Core Interfaces ---
+# ---------------------------------------------------------------------------
+# Domain / Core interfaces
+# ---------------------------------------------------------------------------
+
 class IBillRecognitionService(Protocol):
-    """Protocol defining the contract for bill/invoice recognition services."""
+    """Contract for bill/invoice recognition services."""
 
     def get_bill_information(self, image_bytes: bytes) -> dict:
         ...
 
 
-# --- Infrastructure / Dependency Injection ---
+# ---------------------------------------------------------------------------
+# Infrastructure / Dependency Injection
+# ---------------------------------------------------------------------------
+
 def get_ai_service() -> IBillRecognitionService:
-    """Provides the bill recognition service."""
-    return BillRecognitionService()
+    """Provide a BillRecognitionService backed by pre-loaded Donut processor & model."""
+    return BillRecognitionService(
+        processor=model_registry.donut_processor,
+        model=model_registry.donut_model,
+    )
 
 
-# --- Presentation / Controllers ---
+# ---------------------------------------------------------------------------
+# Presentation / Controllers
+# ---------------------------------------------------------------------------
+
 class BillRecognitionAPI:
-    """API Controller class grouping all bill-recognition-related endpoints."""
+    """API Controller grouping all bill-recognition-related endpoints."""
 
     def __init__(self) -> None:
         self.router = APIRouter(tags=["Bill Recognition"])
@@ -47,20 +71,20 @@ class BillRecognitionAPI:
         if not image.filename.lower().endswith(SUPPORTED_EXTENSIONS):
             raise HTTPException(
                 status_code=400,
-                detail=f"Unsupported file type. Supported types: {', '.join(SUPPORTED_EXTENSIONS)}",
+                detail=f"Unsupported file type. Supported: {', '.join(SUPPORTED_EXTENSIONS)}",
             )
 
-        # 1. Read input data
         image_bytes = await image.read()
 
-        # 2. Delegate to the injected domain service
-        bill_info = service.get_bill_information(image_bytes)
+        try:
+            bill_info = service.get_bill_information(image_bytes)
+        except Exception as e:
+            logger.error(f"Error during bill recognition: {e}", exc_info=True)
+            raise HTTPException(
+                status_code=500, detail="Internal server error during bill recognition."
+            )
 
-        # 3. Return the response
-        return {
-            "filename": image.filename,
-            "bill_information": bill_info,
-        }
+        return {"filename": image.filename, "bill_information": bill_info}
 
 
 # Expose the configured router

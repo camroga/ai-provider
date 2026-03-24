@@ -1,46 +1,55 @@
-import tempfile
+"""
+Service layer — Transcript Service.
+
+Pure business logic: no model loading here.
+The Whisper pipeline is injected at construction time from the ModelRegistry.
+"""
+
+import logging
 import os
-import torch
-from transformers import pipeline
+import tempfile
+from typing import Any
 
-# Device priority: CUDA (Linux/Windows) > MPS (Mac) > CPU
-if torch.cuda.is_available():
-    device = "cuda"
-elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-    device = "mps"
-else:
-    device = "cpu"
-
-# Load the model pipeline at startup
-_whisper_pipeline = pipeline(
-    "automatic-speech-recognition",
-    model="openai/whisper-large-v3",
-    device=device,
-    torch_dtype=torch.float16 if device in ("cuda", "mps") else torch.float32,
-)
+logger = logging.getLogger(__name__)
 
 
 class TranscriptService:
-    """Service handling business logic for audio transcription."""
+    """
+    Service handling business logic for audio transcription.
+
+    Parameters
+    ----------
+    whisper_pipeline : transformers.Pipeline
+        Pre-loaded Whisper ASR pipeline (injected by the DI layer).
+    """
+
+    def __init__(self, whisper_pipeline: Any) -> None:
+        self._pipeline = whisper_pipeline
 
     def get_transcript(self, audio_bytes: bytes) -> str:
         """
-        Processes audio data and returns the transcript using openai/whisper-large-v3.
+        Processes audio data and returns the transcript.
+
+        Parameters
+        ----------
+        audio_bytes : bytes
+            Raw audio bytes (mp3).
+
+        Returns
+        -------
+        str
+            Transcribed text.
         """
-        pipe = _whisper_pipeline
-        
         # Write bytes to a temporary mp3 file so ffmpeg can decode it
-        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as temp_audio:
-            temp_audio.write(audio_bytes)
-            temp_audio_path = temp_audio.name
-            
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
+            tmp.write(audio_bytes)
+            tmp_path = tmp.name
+
         try:
-            # Generate the transcription
-            result = pipe(temp_audio_path)
+            result = self._pipeline(tmp_path)
             transcript_text = result.get("text", "")
         finally:
-            # Clean up the temporary file
-            if os.path.exists(temp_audio_path):
-                os.remove(temp_audio_path)
-                
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+
         return transcript_text.strip()
