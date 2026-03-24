@@ -7,6 +7,10 @@ python-multipart
 torch
 transformers
 Pillow
+torchaudio
+librosa
+soundfile
+numpy
 
 # Utilities
 sentencepiece
