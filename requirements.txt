@@ -11,6 +11,9 @@ torchaudio
 librosa
 soundfile
 numpy
+accelerate
+ffmpeg-python
 
 # Utilities
 sentencepiece
+protobuf
