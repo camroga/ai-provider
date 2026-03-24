@@ -4,8 +4,8 @@ from api.get_bill_information_from_image import router as bill_router
 import os
 import logging
 from fastapi.staticfiles import StaticFiles
-import uvicorn
 
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 def create_app() -> FastAPI:
@@ -17,11 +17,14 @@ def create_app() -> FastAPI:
     )
     
     @app.middleware("http")
-    async def log_502_errors(request: Request, call_next):
-        response = await call_next(request)
-        if response.status_code == 502:
-            logger.error(f"Server returned 502 error - Method: {request.method} Path: {request.url.path}")
-        return response
+    async def log_errors(request: Request, call_next):
+        try:
+            response = await call_next(request)
+            logger.info(f"{request.method} {request.url.path} -> {response.status_code}")
+            return response
+        except Exception as e:
+            logger.exception(f"Unhandled error on {request.method} {request.url.path}: {e}")
+            raise
     
     # Include grouped routers
     app.include_router(transcript_router, prefix="/api/v1")
@@ -34,8 +37,11 @@ def create_app() -> FastAPI:
     
     # Mount the UI directory
     ui_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "ui")
+
+    logger.info(f"UI directory: {ui_dir}")
+    logger.info(f"UI exists: {os.path.exists(ui_dir)}")
     if os.path.exists(ui_dir):
-        app.mount("/", StaticFiles(directory=ui_dir, html=True), name="ui")
+        app.mount("/app", StaticFiles(directory=ui_dir, html=True), name="ui")
         
     return app
 
