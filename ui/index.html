@@ -3,82 +3,183 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Audio Transcription Studio</title>
-    <meta name="description" content="AI-powered audio transcription interface">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <title>all-in-ai-provider — AI Services Dashboard</title>
+    <meta name="description" content="Terminal-style AI services dashboard. Audio transcription and bill recognition powered by AI.">
     <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-    <div class="app-background">
-        <div class="blob blob-1"></div>
-        <div class="blob blob-2"></div>
-    </div>
-    
-    <main class="container">
-        <header class="header">
-            <h1>Transcribe Studio</h1>
-            <p>Convert your audio files to text instantly using AI.</p>
-        </header>
+<div id="dashboard">
 
-        <div class="glass-card upload-section" id="upload-section">
-            <div class="drop-zone" id="drop-zone">
-                <div class="drop-zone-content">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="upload-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                    </svg>
-                    <p class="drop-text">Drag & drop your audio file here</p>
-                    <p class="sub-text">or <span class="browse-link">browse from files</span></p>
-                    <p class="format-text">Supports .mp3 files</p>
-                </div>
-                <input type="file" id="file-input" accept=".mp3" hidden>
-            </div>
+    <!-- ═══ SIDEBAR ══════════════════════════════════════════════ -->
+    <aside id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-eyebrow"><span class="kw">const</span>&nbsp;<span class="fn">provider</span>&nbsp;=&nbsp;<span class="str">'ai'</span></div>
+            <div class="brand-title"><span class="bracket">[</span>all-in-ai<span class="bracket">]</span></div>
+            <div class="brand-sub">// services dashboard</div>
         </div>
 
-        <div class="glass-card status-section hidden" id="status-section">
-            <div class="loading-state" id="loading-state">
-                <div class="spinner"></div>
-                <p>Analyzing audio and generating transcript...</p>
-                <div class="progress-bar-container">
-                    <div class="progress-bar"></div>
-                </div>
-            </div>
-            
-            <div class="error-state hidden" id="error-state">
-                <svg xmlns="http://www.w3.org/2000/svg" class="error-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <p id="error-message">An error occurred during transcription.</p>
-                <button class="btn-retry" id="btn-retry">Try Again</button>
-            </div>
-        </div>
+        <div class="sidebar-divider">────────────────</div>
 
-        <div class="glass-card result-section hidden" id="result-section">
-            <div class="result-header">
-                <h2>Transcript</h2>
-                <div class="actions">
-                    <button class="btn-icon" id="btn-copy" title="Copy to clipboard">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                        </svg>
-                    </button>
-                    <button class="btn-icon" id="btn-new" title="New transcription">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                        </svg>
-                    </button>
+        <nav id="sidebar-nav" aria-label="Services">
+            <p class="nav-label">services</p>
+
+            <button class="nav-item active" id="nav-transcript" data-panel="transcript-panel" aria-pressed="true">
+                <span class="nav-icon">▶</span>
+                <span class="nav-text">
+                    <span class="nav-fn">audio</span><span class="nav-dot">.</span><span class="nav-method">transcribe</span>
+                    <span class="nav-badge">.mp3</span>
+                </span>
+            </button>
+
+            <button class="nav-item" id="nav-bill" data-panel="bill-panel" aria-pressed="false">
+                <span class="nav-icon">▶</span>
+                <span class="nav-text">
+                    <span class="nav-fn">image</span><span class="nav-dot">.</span><span class="nav-method">bill_scan</span>
+                    <span class="nav-badge">.jpg .png</span>
+                </span>
+            </button>
+        </nav>
+
+        <div class="sidebar-spacer"></div>
+
+        <div class="sidebar-footer">
+            <span><span class="accent">// </span>fastapi + uvicorn</span>
+            <span id="sidebar-status"><span class="accent">// </span><span class="status-dot">●</span> api: <span class="status-text">connected</span></span>
+        </div>
+    </aside>
+
+    <!-- ═══ MAIN CONTENT ═════════════════════════════════════════ -->
+    <main id="main-content">
+
+        <!-- ══ TRANSCRIPT PANEL ════════════════════════════════ -->
+        <section id="transcript-panel" class="service-panel" aria-label="Audio Transcription">
+
+            <header class="panel-header">
+                <h1 class="panel-title">
+                    <span class="bracket">[</span>audio.transcribe<span class="bracket">]</span>
+                </h1>
+                <p class="panel-sub">// drop an .mp3 file. get text back.</p>
+            </header>
+
+            <div class="panel-divider">________________________________________________________________________________</div>
+
+            <!-- Upload -->
+            <div id="t-upload-section">
+                <p class="section-label">upload_audio</p>
+                <div id="t-drop-zone" class="drop-zone">
+                    <span class="zone-bracket">{&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}</span>
+                    <p class="zone-main">
+                        <span class="kw">audio.upload</span>(<span class="arg">"your_file.mp3"</span>)
+                    </p>
+                    <p class="zone-sub">
+                        drag &amp; drop here &nbsp;|&nbsp; or <a class="link" id="t-browse-link">browse files</a>
+                    </p>
+                    <span class="zone-format">accepts: .mp3</span>
+                    <input type="file" id="t-file-input" accept=".mp3" hidden>
                 </div>
             </div>
-            <div class="file-info" id="file-info">
-                filename.mp3
+
+            <!-- Status -->
+            <div id="t-status-section" class="hidden">
+                <div id="t-loading-state">
+                    <p class="section-label">processing</p>
+                    <p class="loading-line">$ running whisper inference on audio<span class="caret">_</span></p>
+                    <p class="loading-line">$ decoding speech tokens</p>
+                    <p class="loading-line">$ assembling transcript</p>
+                    <div class="progress-track">[<span class="progress-fill" id="t-progress-fill">████████████████</span>]</div>
+                </div>
+                <div id="t-error-state" class="hidden">
+                    <p class="section-label">error</p>
+                    <div class="error-block">
+                        <p class="error-label">exception caught</p>
+                        <p id="t-error-message">An unexpected error occurred during transcription.</p>
+                    </div>
+                    <button class="btn-ascii danger" id="t-btn-retry">retry</button>
+                </div>
             </div>
-            <div class="transcript-content" id="transcript-content">
-                <!-- Transcript text goes here -->
+
+            <!-- Result -->
+            <div id="t-result-section" class="hidden">
+                <p class="section-label">transcript_output</p>
+                <div class="result-meta">
+                    <span><span class="meta-key">file:</span> <span class="meta-val" id="t-file-info">unknown.mp3</span></span>
+                    <span><span class="meta-key">status:</span> <span class="meta-val">complete</span></span>
+                </div>
+                <div class="result-actions">
+                    <button class="btn-ascii" id="t-btn-copy">copy</button>
+                    <button class="btn-ascii" id="t-btn-new">new_file</button>
+                </div>
+                <div id="t-transcript-content" class="result-content"></div>
             </div>
-        </div>
+
+        </section>
+
+        <!-- ══ BILL PANEL ══════════════════════════════════════ -->
+        <section id="bill-panel" class="service-panel hidden" aria-label="Bill Recognition">
+
+            <header class="panel-header">
+                <h1 class="panel-title">
+                    <span class="bracket">[</span>image.bill_scan<span class="bracket">]</span>
+                </h1>
+                <p class="panel-sub">// drop a bill or invoice image. get structured data back.</p>
+            </header>
+
+            <div class="panel-divider">________________________________________________________________________________</div>
+
+            <!-- Upload -->
+            <div id="b-upload-section">
+                <p class="section-label">upload_image</p>
+                <div id="b-drop-zone" class="drop-zone">
+                    <span class="zone-bracket">{&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}</span>
+                    <p class="zone-main">
+                        <span class="kw">image.upload</span>(<span class="arg">"invoice.jpg"</span>)
+                    </p>
+                    <p class="zone-sub">
+                        drag &amp; drop here &nbsp;|&nbsp; or <a class="link" id="b-browse-link">browse files</a>
+                    </p>
+                    <span class="zone-format">accepts: .jpg .png .webp .tiff</span>
+                    <input type="file" id="b-file-input" accept=".jpg,.jpeg,.png,.webp,.tiff,.tif" hidden>
+                </div>
+            </div>
+
+            <!-- Status -->
+            <div id="b-status-section" class="hidden">
+                <div id="b-loading-state">
+                    <p class="section-label">processing</p>
+                    <p class="loading-line">$ loading layoutlmv3 model<span class="caret">_</span></p>
+                    <p class="loading-line">$ analysing image tokens</p>
+                    <p class="loading-line">$ extracting bill fields</p>
+                    <div class="progress-track">[<span class="progress-fill" id="b-progress-fill">████████████████</span>]</div>
+                </div>
+                <div id="b-error-state" class="hidden">
+                    <p class="section-label">error</p>
+                    <div class="error-block">
+                        <p class="error-label">exception caught</p>
+                        <p id="b-error-message">An unexpected error occurred during bill recognition.</p>
+                    </div>
+                    <button class="btn-ascii danger" id="b-btn-retry">retry</button>
+                </div>
+            </div>
+
+            <!-- Result -->
+            <div id="b-result-section" class="hidden">
+                <p class="section-label">bill_output</p>
+                <div class="result-meta">
+                    <span><span class="meta-key">file:</span> <span class="meta-val" id="b-file-info">unknown.jpg</span></span>
+                    <span><span class="meta-key">status:</span> <span class="meta-val">complete</span></span>
+                </div>
+                <div class="result-actions">
+                    <button class="btn-ascii" id="b-btn-copy">copy_json</button>
+                    <button class="btn-ascii" id="b-btn-new">new_file</button>
+                </div>
+                <div id="b-bill-content" class="result-content bill-result"></div>
+            </div>
+
+        </section>
+
     </main>
+</div>
 
-    <script src="/app.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

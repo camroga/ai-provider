@@ -1,183 +1,323 @@
-// Clean Architecture: Separation of presentation logic and API service
+// ============================================================
+//  ALL-IN-AI PROVIDER — Dashboard Edition
+//  Services: Audio Transcription + Bill Recognition
+// ============================================================
 
-// --- Service Layer ---
-class TranscriptAPI {
-    constructor(baseUrl = '/api/v1') {
-        this.baseUrl = baseUrl;
+// ─── Sidebar Router ──────────────────────────────────────────
+class SidebarRouter {
+    constructor() {
+        this._navItems = document.querySelectorAll('.nav-item');
+        this._panels   = document.querySelectorAll('.service-panel');
+        this._initEvents();
     }
 
-    async uploadAudio(file) {
-        const formData = new FormData();
-        formData.append('audio', file);
-
-        try {
-            const response = await fetch(`${this.baseUrl}/transcript`, {
-                method: 'POST',
-                body: formData,
-                // Browser auto sets multipart/form-data content-type with boundary here
+    _initEvents() {
+        this._navItems.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetId = btn.dataset.panel;
+                this._activate(targetId, btn);
             });
+        });
+    }
 
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.detail || `Server error: ${response.status}`);
-            }
+    _activate(panelId, activeBtn) {
+        // Update nav buttons
+        this._navItems.forEach(b => {
+            b.classList.toggle('active', b === activeBtn);
+            b.setAttribute('aria-pressed', b === activeBtn ? 'true' : 'false');
+        });
 
-            return await response.json();
-        } catch (error) {
-            console.error('Transcription error:', error);
-            throw error;
-        }
+        // Show/hide panels
+        this._panels.forEach(panel => {
+            panel.classList.toggle('hidden', panel.id !== panelId);
+        });
     }
 }
 
-// --- Presentation / UI Layer ---
-class UIManager {
-    constructor() {
-        this.api = new TranscriptAPI();
-        
-        // DOM Elements
-        this.uploadSection = document.getElementById('upload-section');
-        this.statusSection = document.getElementById('status-section');
-        this.resultSection = document.getElementById('result-section');
-        
-        this.dropZone = document.getElementById('drop-zone');
-        this.fileInput = document.getElementById('file-input');
-        
-        this.loadingState = document.getElementById('loading-state');
-        this.errorState = document.getElementById('error-state');
-        this.errorMessage = document.getElementById('error-message');
-        
-        this.btnRetry = document.getElementById('btn-retry');
-        this.btnCopy = document.getElementById('btn-copy');
-        this.btnNew = document.getElementById('btn-new');
-        
-        this.transcriptContent = document.getElementById('transcript-content');
-        this.fileInfo = document.getElementById('file-info');
+// ─── Transcript API ───────────────────────────────────────────
+class TranscriptAPI {
+    constructor(baseUrl = '/api/v1') { this.baseUrl = baseUrl; }
 
-        this.initEventListeners();
+    async uploadAudio(file) {
+        const fd = new FormData();
+        fd.append('audio', file);
+        const res = await fetch(`${this.baseUrl}/transcript`, { method: 'POST', body: fd });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || `server returned ${res.status}`);
+        }
+        return res.json();
+    }
+}
+
+// ─── Bill API ────────────────────────────────────────────────
+class BillAPI {
+    constructor(baseUrl = '/api/v1') { this.baseUrl = baseUrl; }
+
+    async uploadImage(file) {
+        const fd = new FormData();
+        fd.append('image', file);
+        const res = await fetch(`${this.baseUrl}/bill`, { method: 'POST', body: fd });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || `server returned ${res.status}`);
+        }
+        return res.json();
+    }
+}
+
+// ─── Base Panel Manager ──────────────────────────────────────
+class BasePanelManager {
+    constructor(prefix) {
+        this._p = prefix;
+        this.uploadSection  = this._el('upload-section');
+        this.statusSection  = this._el('status-section');
+        this.resultSection  = this._el('result-section');
+        this.dropZone       = this._el('drop-zone');
+        this.fileInput      = this._el('file-input');
+        this.browseLink     = this._el('browse-link');
+        this.loadingState   = this._el('loading-state');
+        this.errorState     = this._el('error-state');
+        this.errorMessage   = this._el('error-message');
+        this.btnRetry       = this._el('btn-retry');
+        this.btnNew         = this._el('btn-new');
+        this.progressFill   = this._el('progress-fill');
+        this._progressTimer = null;
+        this._progressChars = ['░', '▒', '▓', '█'];
+        this._progressLen   = 16;
     }
 
-    initEventListeners() {
-        // File selection via click
+    _el(id) { return document.getElementById(`${this._p}-${id}`); }
+
+    _bindBase() {
+        // Drop zone click
         this.dropZone.addEventListener('click', () => this.fileInput.click());
-        this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e.target.files));
+        this.browseLink.addEventListener('click', e => { e.stopPropagation(); this.fileInput.click(); });
+        this.fileInput.addEventListener('change', e => this._onFileSelect(e.target.files));
 
-        // File selection via Drag & Drop
-        const preventDefaults = (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-        };
+        // Drag & drop
+        const prevent = e => { e.preventDefault(); e.stopPropagation(); };
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev =>
+            this.dropZone.addEventListener(ev, prevent, false));
+        ['dragenter', 'dragover'].forEach(ev =>
+            this.dropZone.addEventListener(ev, () => this.dropZone.classList.add('dragover')));
+        ['dragleave', 'drop'].forEach(ev =>
+            this.dropZone.addEventListener(ev, () => this.dropZone.classList.remove('dragover')));
+        this.dropZone.addEventListener('drop', e => this._onFileSelect(e.dataTransfer.files));
 
-        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-            this.dropZone.addEventListener(eventName, preventDefaults, false);
-        });
-
-        ['dragenter', 'dragover'].forEach(eventName => {
-            this.dropZone.addEventListener(eventName, () => this.dropZone.classList.add('dragover'), false);
-        });
-
-        ['dragleave', 'drop'].forEach(eventName => {
-            this.dropZone.addEventListener(eventName, () => this.dropZone.classList.remove('dragover'), false);
-        });
-
-        this.dropZone.addEventListener('drop', (e) => {
-            const files = e.dataTransfer.files;
-            this.handleFileSelect(files);
-        });
-
-        // Other buttons
-        this.btnRetry.addEventListener('click', () => this.resetUI());
-        this.btnNew.addEventListener('click', () => this.resetUI());
-        
-        // Copy functionality
-        this.btnCopy.addEventListener('click', async () => {
-            const text = this.transcriptContent.textContent;
-            try {
-                await navigator.clipboard.writeText(text);
-                const originalTitle = this.btnCopy.getAttribute('title');
-                this.btnCopy.setAttribute('title', 'Copied!');
-                
-                // Temporary visual feedback
-                const svg = this.btnCopy.querySelector('svg');
-                const origSvg = svg.innerHTML;
-                svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />`;
-                
-                setTimeout(() => {
-                    this.btnCopy.setAttribute('title', originalTitle);
-                    svg.innerHTML = origSvg;
-                }, 2000);
-            } catch (err) {
-                console.error('Failed to copy text: ', err);
-            }
-        });
+        // Buttons
+        this.btnRetry.addEventListener('click', () => this._reset());
+        this.btnNew.addEventListener('click',   () => this._reset());
     }
 
-    handleFileSelect(files) {
-        if (!files || files.length === 0) return;
-        
-        const file = files[0];
-        
-        // Validate file type
-        if (!file.name.toLowerCase().endsWith('.mp3')) {
-            this.showError('Invalid file type. Please upload a .mp3 file.');
-            return;
-        }
-
-        this.processAudio(file);
-    }
-
-    async processAudio(file) {
-        this.showLoading();
-        
-        try {
-            const result = await this.api.uploadAudio(file);
-            this.showResult(result.transcript, result.filename);
-        } catch (error) {
-            this.showError(error.message);
-        }
-    }
-
-    // --- State Transitions ---
-
-    resetUI() {
+    _reset() {
         this.fileInput.value = '';
+        this._stopProgress();
         this.uploadSection.classList.remove('hidden');
         this.statusSection.classList.add('hidden');
         this.resultSection.classList.add('hidden');
     }
 
-    showLoading() {
+    _showLoading() {
         this.uploadSection.classList.add('hidden');
         this.resultSection.classList.add('hidden');
-        
         this.statusSection.classList.remove('hidden');
         this.loadingState.classList.remove('hidden');
         this.errorState.classList.add('hidden');
+        this._startProgress();
     }
 
-    showError(message) {
+    _showError(message) {
+        this._stopProgress();
         this.uploadSection.classList.add('hidden');
         this.resultSection.classList.add('hidden');
-        
         this.statusSection.classList.remove('hidden');
         this.loadingState.classList.add('hidden');
         this.errorState.classList.remove('hidden');
-        
         this.errorMessage.textContent = message;
     }
 
-    showResult(transcript, filename) {
-        this.uploadSection.classList.add('hidden');
-        this.statusSection.classList.add('hidden');
-        
-        this.resultSection.classList.remove('hidden');
-        
-        this.fileInfo.textContent = filename || 'Uploaded Audio';
-        this.transcriptContent.textContent = transcript || 'No transcript generated.';
+    _startProgress() {
+        let frame = 0;
+        const chars = this._progressChars;
+        const len   = this._progressLen;
+        const tick  = () => {
+            let bar = '';
+            for (let i = 0; i < len; i++) bar += chars[(i + frame) % chars.length];
+            if (this.progressFill) this.progressFill.textContent = bar;
+            frame = (frame + 1) % (chars.length * 4);
+        };
+        tick();
+        this._progressTimer = setInterval(tick, 120);
+    }
+
+    _stopProgress() {
+        clearInterval(this._progressTimer);
+        this._progressTimer = null;
     }
 }
 
-// Initialize Application
+// ─── Transcript Panel Manager ────────────────────────────────
+class TranscriptPanelManager extends BasePanelManager {
+    constructor() {
+        super('t');
+        this.api               = new TranscriptAPI();
+        this.btnCopy           = this._el('btn-copy');
+        this.transcriptContent = this._el('transcript-content');
+        this.fileInfo          = this._el('file-info');
+        this._bindBase();
+        this.btnCopy.addEventListener('click', () => this._copy());
+    }
+
+    _onFileSelect(files) {
+        if (!files || !files.length) return;
+        const file = files[0];
+        if (!file.name.toLowerCase().endsWith('.mp3')) {
+            this._showError(`invalid file type: "${file.name}"\nexpected: .mp3`);
+            return;
+        }
+        this._process(file);
+    }
+
+    async _process(file) {
+        this._showLoading();
+        try {
+            const result = await this.api.uploadAudio(file);
+            this._showResult(result.transcript, result.filename || file.name);
+        } catch (err) {
+            console.error('[transcript]', err);
+            this._showError(err.message);
+        }
+    }
+
+    _showResult(transcript, filename) {
+        this._stopProgress();
+        this.uploadSection.classList.add('hidden');
+        this.statusSection.classList.add('hidden');
+        this.resultSection.classList.remove('hidden');
+        this.fileInfo.textContent          = filename || 'output.txt';
+        this.transcriptContent.textContent = transcript || '// (empty transcript)';
+    }
+
+    async _copy() {
+        const text = this.transcriptContent.textContent;
+        try {
+            await navigator.clipboard.writeText(text);
+            this.btnCopy.textContent = 'copied!';
+            setTimeout(() => { this.btnCopy.textContent = 'copy'; }, 2000);
+        } catch {
+            this.btnCopy.textContent = 'failed';
+            setTimeout(() => { this.btnCopy.textContent = 'copy'; }, 2000);
+        }
+    }
+}
+
+// ─── Bill Panel Manager ──────────────────────────────────────
+const BILL_EXTENSIONS = ['.jpg','.jpeg','.png','.webp','.tiff','.tif'];
+
+class BillPanelManager extends BasePanelManager {
+    constructor() {
+        super('b');
+        this.api         = new BillAPI();
+        this.btnCopy     = this._el('btn-copy');
+        this.billContent = this._el('bill-content');
+        this.fileInfo    = this._el('file-info');
+        this._billData   = null;
+        this._bindBase();
+        this.btnCopy.addEventListener('click', () => this._copy());
+    }
+
+    _onFileSelect(files) {
+        if (!files || !files.length) return;
+        const file = files[0];
+        const lower = file.name.toLowerCase();
+        if (!BILL_EXTENSIONS.some(ext => lower.endsWith(ext))) {
+            this._showError(`invalid file type: "${file.name}"\nexpected: .jpg .png .webp .tiff`);
+            return;
+        }
+        this._process(file);
+    }
+
+    async _process(file) {
+        this._showLoading();
+        try {
+            const result = await this.api.uploadImage(file);
+            this._billData = result.bill_information;
+            this._showResult(result.bill_information, result.filename || file.name);
+        } catch (err) {
+            console.error('[bill]', err);
+            this._showError(err.message);
+        }
+    }
+
+    _showResult(billInfo, filename) {
+        this._stopProgress();
+        this.uploadSection.classList.add('hidden');
+        this.statusSection.classList.add('hidden');
+        this.resultSection.classList.remove('hidden');
+        this.fileInfo.textContent = filename || 'output';
+        this.billContent.innerHTML = this._renderBillInfo(billInfo);
+    }
+
+    _renderBillInfo(info) {
+        if (!info || typeof info !== 'object') {
+            return `<pre class="bill-raw">${JSON.stringify(info, null, 2)}</pre>`;
+        }
+
+        const rows = Object.entries(info).map(([k, v]) => {
+            const val = typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v ?? '—');
+            return `<tr>
+                <td class="kv-key">${k.replace(/_/g, ' ')}</td>
+                <td class="kv-val">${this._escHtml(val)}</td>
+            </tr>`;
+        }).join('');
+
+        return `<table class="bill-kv-table"><tbody>${rows}</tbody></table>`;
+    }
+
+    _escHtml(str) {
+        return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    async _copy() {
+        const text = JSON.stringify(this._billData, null, 2) || this.billContent.textContent;
+        try {
+            await navigator.clipboard.writeText(text);
+            this.btnCopy.textContent = 'copied!';
+            setTimeout(() => { this.btnCopy.textContent = 'copy_json'; }, 2000);
+        } catch {
+            this.btnCopy.textContent = 'failed';
+            setTimeout(() => { this.btnCopy.textContent = 'copy_json'; }, 2000);
+        }
+    }
+}
+
+// ─── API Health Check ────────────────────────────────────────
+async function checkHealth() {
+    const statusText = document.querySelector('.status-text');
+    if (!statusText) return;
+    try {
+        const res = await fetch('/api/v1/health');
+        if (res.ok) {
+            statusText.textContent = 'connected';
+            statusText.style.color = 'var(--green)';
+        } else {
+            statusText.textContent = 'degraded';
+            statusText.style.color = 'var(--orange)';
+        }
+    } catch {
+        statusText.textContent = 'offline';
+        statusText.style.color = 'var(--error-col)';
+    }
+}
+
+// ─── Bootstrap ───────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-    new UIManager();
+    new SidebarRouter();
+    new TranscriptPanelManager();
+    new BillPanelManager();
+    checkHealth();
 });
