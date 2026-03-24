@@ -1,6 +1,9 @@
+import logging
 from fastapi import APIRouter, UploadFile, File, Depends, HTTPException
 from typing import Protocol
 from .services.transcript_service import TranscriptService
+
+logger = logging.getLogger(__name__)
 
 # --- Domain / Core Interfaces ---
 class IAudioTranscriptService(Protocol):
@@ -43,7 +46,11 @@ class AudioTranscriptAPI:
         audio_bytes = await audio.read()
         
         # 2. Delegate to the injected domain service
-        transcript_text = service.get_transcript(audio_bytes)
+        try:
+            transcript_text = service.get_transcript(audio_bytes)
+        except Exception as e:
+            logger.error(f"Error during audio transcription: {e}", exc_info=True)
+            raise HTTPException(status_code=500, detail="Internal server error during transcription.")
         
         # 3. Return the response
         return {

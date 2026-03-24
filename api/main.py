@@ -4,6 +4,7 @@ from api.get_bill_information_from_image import router as bill_router
 import os
 import logging
 from fastapi.staticfiles import StaticFiles
+import uvicorn
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +40,3 @@ def create_app() -> FastAPI:
     return app
 
 app = create_app()
-
-if __name__ == "__main__":
-    import uvicorn
-    port = int(os.environ.get("PORT", 8081))
-    uvicorn.run("api.main:app", host="0.0.0.0", port=port, reload=True)

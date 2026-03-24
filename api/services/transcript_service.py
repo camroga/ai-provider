@@ -3,26 +3,21 @@ import os
 import torch
 from transformers import pipeline
 
-# Global variable to hold the model pipeline so it's loaded only once
-_whisper_pipeline = None
+# Device priority: CUDA (Linux/Windows) > MPS (Mac) > CPU
+if torch.cuda.is_available():
+    device = "cuda"
+elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+    device = "mps"
+else:
+    device = "cpu"
 
-def get_whisper_pipeline():
-    global _whisper_pipeline
-    if _whisper_pipeline is None:
-        # Device priority: CUDA (Linux/Windows) > MPS (Mac) > CPU
-        if torch.cuda.is_available():
-            device = "cuda"
-        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-            device = "mps"
-        else:
-            device = "cpu"
-        _whisper_pipeline = pipeline(
-            "automatic-speech-recognition",
-            model="openai/whisper-large-v3",
-            device=device,
-            torch_dtype=torch.float16 if device in ("cuda", "mps") else torch.float32,
-        )
-    return _whisper_pipeline
+# Load the model pipeline at startup
+_whisper_pipeline = pipeline(
+    "automatic-speech-recognition",
+    model="openai/whisper-large-v3",
+    device=device,
+    torch_dtype=torch.float16 if device in ("cuda", "mps") else torch.float32,
+)
 
 
 class TranscriptService:
@@ -32,7 +27,7 @@ class TranscriptService:
         """
         Processes audio data and returns the transcript using openai/whisper-large-v3.
         """
-        pipe = get_whisper_pipeline()
+        pipe = _whisper_pipeline
         
         # Write bytes to a temporary mp3 file so ffmpeg can decode it
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as temp_audio:

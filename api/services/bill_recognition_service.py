@@ -4,33 +4,21 @@ import torch
 from PIL import Image
 from transformers import DonutProcessor, VisionEncoderDecoderModel
 
-# Global variable to hold the model and processor so they are loaded only once
-_donut_processor = None
-_donut_model = None
-
 MODEL_NAME = "naver-clova-ix/donut-base-finetuned-docvqa"
 
+# Device priority: CUDA (Linux/Windows) > MPS (Mac) > CPU
+if torch.cuda.is_available():
+    device = "cuda"
+elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+    device = "mps"
+else:
+    device = "cpu"
 
-def get_donut_pipeline():
-    """Lazy-loads the Donut processor and model (singleton pattern)."""
-    global _donut_processor, _donut_model
-
-    if _donut_processor is None or _donut_model is None:
-        # Device priority: CUDA (Linux/Windows) > MPS (Mac) > CPU
-        if torch.cuda.is_available():
-            device = "cuda"
-        elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-            device = "mps"
-        else:
-            device = "cpu"
-
-        _donut_processor = DonutProcessor.from_pretrained(MODEL_NAME)
-
-        _donut_model = VisionEncoderDecoderModel.from_pretrained(MODEL_NAME)
-        _donut_model.to(device)
-        _donut_model.eval()
-
-    return _donut_processor, _donut_model
+# Load the processor and model at startup
+_donut_processor = DonutProcessor.from_pretrained(MODEL_NAME)
+_donut_model = VisionEncoderDecoderModel.from_pretrained(MODEL_NAME)
+_donut_model.to(device)
+_donut_model.eval()
 
 
 class BillRecognitionService:
@@ -59,7 +47,7 @@ class BillRecognitionService:
         dict
             Dictionary containing answers to common bill-related questions.
         """
-        processor, model = get_donut_pipeline()
+        processor, model = _donut_processor, _donut_model
         device = next(model.parameters()).device
 
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
