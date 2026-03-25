@@ -3,13 +3,29 @@ import os
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
+from contextlib import asynccontextmanager
 
 from api.get_bill_information_from_image import router as bill_router
 from api.get_transcript_from_audio import router as transcript_router
+from api.infrastructure.model_registry import model_registry
+from api.services.transcript_service import TranscriptService
+from api.services.bill_recognition_service import BillRecognitionService
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Load whisper pipeline when the server is turning on
+    logger.info("Loading models on startup...")
+    whisper_pipeline = model_registry.get_whisper_pipeline()
+    app.state.transcript_service = TranscriptService(whisper_pipeline=whisper_pipeline)
+    
+    # Initialize bill recognition as well
+    # processor, model = model_registry.get_donut_model()
+    # app.state.bill_recognition_service = BillRecognitionService(processor=processor, model=model)
+    yield
 
 def create_app() -> FastAPI:
     """Application factory for FastAPI."""
@@ -17,6 +33,7 @@ def create_app() -> FastAPI:
         title="AI Provider Service",
         description="API for processing audio transcription and bill/invoice recognition using AI models.",
         version="1.0.0",
+        lifespan=lifespan,
     )
 
     # ------------------------------------------------------------------

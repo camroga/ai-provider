@@ -8,10 +8,7 @@ into TranscriptService. No model loading happens here.
 import logging
 from typing import Protocol
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-
-from .infrastructure.model_registry import model_registry
-from .services.transcript_service import TranscriptService
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Request
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +28,9 @@ class IAudioTranscriptService(Protocol):
 # Infrastructure / Dependency Injection
 # ---------------------------------------------------------------------------
 
-def get_ai_service() -> IAudioTranscriptService:
-    """Provide a TranscriptService backed by the lazy-loaded Whisper pipeline."""
-    whisper_pipeline = model_registry.get_whisper_pipeline()
-    return TranscriptService(whisper_pipeline=whisper_pipeline)
+def get_ai_service(request: Request) -> IAudioTranscriptService:
+    """Provide a TranscriptService fetched from the application state."""
+    return request.app.state.transcript_service
 
 
 # ---------------------------------------------------------------------------
@@ -72,14 +68,14 @@ class AudioTranscriptAPI:
                 status_code=400, detail="Only .mp3 and .wav files are supported"
             )
 
-        logger.debug(f"Reading audio bytes for {audio.filename}")
+        logger.info(f"Reading audio bytes for {audio.filename}")
         audio_read = await audio.read()
         if not isinstance(audio_read, bytes):
             raise HTTPException(status_code=500, detail="Expected bytes from audio read")
         audio_bytes: bytes = audio_read
 
         try:
-            logger.debug(f"Passing {len(audio_bytes)} bytes to transcript service")
+            logger.info(f"Passing {len(audio_bytes)} bytes to transcript service")
             transcript_text = service.get_transcript(audio_bytes)
             logger.info(f"Successfully transcribed audio file: {audio.filename}")
         except Exception as e:

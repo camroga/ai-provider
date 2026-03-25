@@ -8,10 +8,7 @@ ModelRegistry into BillRecognitionService. No model loading happens here.
 import logging
 from typing import Protocol
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-
-from .infrastructure.model_registry import model_registry
-from .services.bill_recognition_service import BillRecognitionService
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Request
 
 logger = logging.getLogger(__name__)
 
@@ -33,13 +30,9 @@ class IBillRecognitionService(Protocol):
 # Infrastructure / Dependency Injection
 # ---------------------------------------------------------------------------
 
-def get_ai_service() -> IBillRecognitionService:
-    """Provide a BillRecognitionService backed by the lazy-loaded Donut model."""
-    processor, model = model_registry.get_donut_model()
-    return BillRecognitionService(
-        processor=processor,
-        model=model,
-    )
+def get_ai_service(request: Request) -> IBillRecognitionService:
+    """Provide a BillRecognitionService fetched from the application state."""
+    return request.app.state.bill_recognition_service
 
 
 # ---------------------------------------------------------------------------
