@@ -61,6 +61,7 @@
 
 import logging
 from fastapi import FastAPI, Request
+from api.get_transcript_from_audio import router as transcript_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -80,6 +81,8 @@ async def log_errors(request: Request, call_next):
     except Exception as e:
         logger.exception(f"Unhandled error on {request.method} {request.url.path}: {e}")
         raise
+
+app.include_router(transcript_router, prefix="/api/v1")
 
 @app.get("/api/v1/health", tags=["Health"])
 def read_root():
