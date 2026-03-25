@@ -34,10 +34,11 @@ class IBillRecognitionService(Protocol):
 # ---------------------------------------------------------------------------
 
 def get_ai_service() -> IBillRecognitionService:
-    """Provide a BillRecognitionService backed by pre-loaded Donut processor & model."""
+    """Provide a BillRecognitionService backed by the lazy-loaded Donut model."""
+    processor, model = model_registry.get_donut_model()
     return BillRecognitionService(
-        processor=model_registry.donut_processor,
-        model=model_registry.donut_model,
+        processor=processor,
+        model=model,
     )
 
 

@@ -54,28 +54,32 @@ class ModelRegistry:
         self.whisper_pipeline: Any = None
         self.donut_processor: Any = None
         self.donut_model: Any = None
-        self._initialized: bool = False
 
     # ------------------------------------------------------------------
     # Public API
     # ------------------------------------------------------------------
 
-    def initialize(self) -> None:
-        """
-        Load all models from local disk.  Call once during application startup.
-        Calling more than once is a no-op.
-        """
-        if self._initialized:
-            return
+    def get_whisper_pipeline(self) -> Any:
+        """Lazy load and return the Whisper pipeline."""
+        if not self.device:
+            self.device = _resolve_device()
+            logger.info(f"[ModelRegistry] Using device: {self.device}")
+        
+        if self.whisper_pipeline is None:
+            self._load_whisper()
+            
+        return self.whisper_pipeline
 
-        self.device = _resolve_device()
-        logger.info(f"[ModelRegistry] Using device: {self.device}")
-
-        self._load_whisper()
-        self._load_donut()
-
-        self._initialized = True
-        logger.info("[ModelRegistry] All models loaded and ready.")
+    def get_donut_model(self) -> tuple[Any, Any]:
+        """Lazy load and return the Donut processor and model."""
+        if not self.device:
+            self.device = _resolve_device()
+            logger.info(f"[ModelRegistry] Using device: {self.device}")
+            
+        if self.donut_processor is None or self.donut_model is None:
+            self._load_donut()
+            
+        return self.donut_processor, self.donut_model
 
     # ------------------------------------------------------------------
     # Internal loaders

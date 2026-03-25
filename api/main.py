@@ -6,7 +6,6 @@ from fastapi.staticfiles import StaticFiles
 
 from api.get_bill_information_from_image import router as bill_router
 from api.get_transcript_from_audio import router as transcript_router
-from api.infrastructure.model_registry import model_registry
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -19,15 +18,6 @@ def create_app() -> FastAPI:
         description="API for processing audio transcription and bill/invoice recognition using AI models.",
         version="1.0.0",
     )
-
-    # ------------------------------------------------------------------
-    # Startup: load all models once before serving any request
-    # ------------------------------------------------------------------
-    @app.on_event("startup")
-    async def startup_event() -> None:
-        logger.info("[Startup] Initializing model registry …")
-        model_registry.initialize()
-        logger.info("[Startup] Model registry ready.")
 
     # ------------------------------------------------------------------
     # Middleware

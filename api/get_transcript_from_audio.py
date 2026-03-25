@@ -32,8 +32,9 @@ class IAudioTranscriptService(Protocol):
 # ---------------------------------------------------------------------------
 
 def get_ai_service() -> IAudioTranscriptService:
-    """Provide a TranscriptService backed by the pre-loaded Whisper pipeline."""
-    return TranscriptService(whisper_pipeline=model_registry.whisper_pipeline)
+    """Provide a TranscriptService backed by the lazy-loaded Whisper pipeline."""
+    whisper_pipeline = model_registry.get_whisper_pipeline()
+    return TranscriptService(whisper_pipeline=whisper_pipeline)
 
 
 # ---------------------------------------------------------------------------
