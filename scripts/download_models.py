@@ -18,10 +18,10 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT_DIR / "models"
 MODELS_DIR.mkdir(exist_ok=True)
 
-WHISPER_MODEL_ID = "openai/whisper-large-v3"
+WHISPER_MODEL_ID = "openai/whisper-base"
 DONUT_MODEL_ID = "naver-clova-ix/donut-base-finetuned-docvqa"
 
-WHISPER_LOCAL_DIR = MODELS_DIR / "whisper-large-v3"
+WHISPER_LOCAL_DIR = MODELS_DIR / "whisper-base"
 DONUT_LOCAL_DIR = MODELS_DIR / "donut-base-finetuned-docvqa"
 
 

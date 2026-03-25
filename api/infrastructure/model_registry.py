@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 _ROOT_DIR = Path(__file__).resolve().parent.parent.parent  # repo root
 _MODELS_DIR = _ROOT_DIR / "models"
 
-_WHISPER_LOCAL_DIR = str(_MODELS_DIR / "whisper-large-v3")
+_WHISPER_LOCAL_DIR = str(_MODELS_DIR / "whisper-base")
 _DONUT_LOCAL_DIR = str(_MODELS_DIR / "donut-base-finetuned-docvqa")
 
 
