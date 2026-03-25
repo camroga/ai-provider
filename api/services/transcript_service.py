@@ -40,15 +40,23 @@ class TranscriptService:
         str
             Transcribed text.
         """
+        logger.info(f"Starting transcript generation for {len(audio_bytes)} bytes of audio data")
         # Write bytes to a temporary mp3 file so ffmpeg can decode it
+        logger.debug("Writing audio bytes to temporary file")
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
             tmp.write(audio_bytes)
             tmp_path = tmp.name
 
         try:
+            logger.debug(f"Temporary file created at {tmp_path}, starting whisper pipeline")
             result = self._pipeline(tmp_path)
             transcript_text = result.get("text", "")
+            logger.info(f"Transcription successful, generated {len(transcript_text)} characters")
+        except Exception as e:
+            logger.error(f"Error during whisper pipeline execution: {e}", exc_info=True)
+            raise
         finally:
+            logger.debug(f"Cleaning up temporary file at {tmp_path}")
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
 

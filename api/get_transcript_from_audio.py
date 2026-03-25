@@ -61,18 +61,27 @@ class AudioTranscriptAPI:
         audio: UploadFile = File(...),
         service: IAudioTranscriptService = Depends(get_ai_service),
     ) -> dict:
+        logger.info(f"Received audio transcription request for file: {audio.filename}")
         if not audio.filename:
+            logger.warning("Transcription request rejected: Filename missing")
             raise HTTPException(status_code=400, detail="Filename missing")
 
         if not audio.filename.endswith(".mp3"):
+            logger.warning(f"Transcription request rejected: Unsupported file extension for {audio.filename}")
             raise HTTPException(
                 status_code=400, detail="Only .mp3 files are supported"
             )
 
-        audio_bytes = await audio.read()
+        logger.debug(f"Reading audio bytes for {audio.filename}")
+        audio_read = await audio.read()
+        if not isinstance(audio_read, bytes):
+            raise HTTPException(status_code=500, detail="Expected bytes from audio read")
+        audio_bytes: bytes = audio_read
 
         try:
+            logger.debug(f"Passing {len(audio_bytes)} bytes to transcript service")
             transcript_text = service.get_transcript(audio_bytes)
+            logger.info(f"Successfully transcribed audio file: {audio.filename}")
         except Exception as e:
             logger.error(f"Error during audio transcription: {e}", exc_info=True)
             raise HTTPException(
