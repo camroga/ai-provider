@@ -19,3 +19,5 @@ ffmpeg-python
 # Utilities
 sentencepiece
 protobuf
+vosk
+requests

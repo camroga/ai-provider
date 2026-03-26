@@ -62,10 +62,10 @@ class AudioTranscriptAPI:
             logger.warning("Transcription request rejected: Filename missing")
             raise HTTPException(status_code=400, detail="Filename missing")
 
-        if not audio.filename.lower().endswith((".mp3", ".wav")):
+        if not audio.filename.lower().endswith(".wav"):
             logger.warning(f"Transcription request rejected: Unsupported file extension for {audio.filename}")
             raise HTTPException(
-                status_code=400, detail="Only .mp3 and .wav files are supported"
+                status_code=400, detail="Only .wav files are supported"
             )
 
         logger.info(f"Reading audio bytes for {audio.filename}")

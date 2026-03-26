@@ -19,8 +19,8 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 _ROOT_DIR = Path(__file__).resolve().parent.parent.parent  # repo root
 _MODELS_DIR = _ROOT_DIR / "models"
-
-_WHISPER_LOCAL_DIR = str(_MODELS_DIR / "whisper-tiny")
+# Using vosk-model-small-es-0.42
+_VOSK_LOCAL_DIR = str(_MODELS_DIR / "vosk-model-small-es-0.42")
 _DONUT_LOCAL_DIR = str(_MODELS_DIR / "donut-base-finetuned-docvqa")
 
 
@@ -39,8 +39,8 @@ class ModelRegistry:
 
     Attributes
     ----------
-    whisper_pipeline : transformers.Pipeline
-        Whisper ASR pipeline loaded from local disk.
+    vosk_model : vosk.Model
+        Vosk model loaded from local disk.
     donut_processor : transformers.DonutProcessor
         Donut processor loaded from local disk.
     donut_model : transformers.VisionEncoderDecoderModel
@@ -51,7 +51,7 @@ class ModelRegistry:
 
     def __init__(self) -> None:
         self.device: str = ""
-        self.whisper_pipeline: Any = None
+        self.vosk_model: Any = None
         self.donut_processor: Any = None
         self.donut_model: Any = None
 
@@ -59,16 +59,12 @@ class ModelRegistry:
     # Public API
     # ------------------------------------------------------------------
 
-    def get_whisper_pipeline(self) -> Any:
-        """Lazy load and return the Whisper pipeline."""
-        if not self.device:
-            self.device = _resolve_device()
-            logger.info(f"[ModelRegistry] Using device: {self.device}")
-        
-        if self.whisper_pipeline is None:
-            self._load_whisper()
+    def get_vosk_model(self) -> Any:
+        """Lazy load and return the Vosk model."""
+        if self.vosk_model is None:
+            self._load_vosk()
             
-        return self.whisper_pipeline
+        return self.vosk_model
 
     def get_donut_model(self) -> tuple[Any, Any]:
         """Lazy load and return the Donut processor and model."""
@@ -85,39 +81,16 @@ class ModelRegistry:
     # Internal loaders
     # ------------------------------------------------------------------
 
-    def _load_whisper(self) -> None:
-        from transformers import (
-            AutoModelForSpeechSeq2Seq,
-            AutoProcessor,
-            pipeline as hf_pipeline,
-        )
+    def _load_vosk(self) -> None:
+        from vosk import Model as VoskModel
 
-        logger.info(f"[ModelRegistry] Loading Whisper from {_WHISPER_LOCAL_DIR} …")
-        torch_dtype = torch.float16 if self.device in ("cuda", "mps") else torch.float32
-
-        # Load model + processor explicitly so local absolute paths are accepted.
-        # The pipeline() helper routes the path through HF Hub validation which
-        # rejects filesystem paths — loading components directly bypasses that.
-        whisper_model = AutoModelForSpeechSeq2Seq.from_pretrained(
-            _WHISPER_LOCAL_DIR,
-            torch_dtype=torch_dtype,
-            local_files_only=True,
-        ).to(self.device)
-
-        whisper_processor = AutoProcessor.from_pretrained(
-            _WHISPER_LOCAL_DIR,
-            local_files_only=True,
-        )
-
-        self.whisper_pipeline = hf_pipeline(
-            "automatic-speech-recognition",
-            model=whisper_model,
-            tokenizer=whisper_processor.tokenizer,
-            feature_extractor=whisper_processor.feature_extractor,
-            torch_dtype=torch_dtype,
-            device=self.device,
-        )
-        logger.info("[ModelRegistry] Whisper pipeline ready.")
+        logger.info(f"[ModelRegistry] Loading Vosk model from {_VOSK_LOCAL_DIR} …")
+        if not Path(_VOSK_LOCAL_DIR).exists():
+            logger.error(f"[ModelRegistry] Vosk model directory not found: {_VOSK_LOCAL_DIR}")
+            raise FileNotFoundError(f"Vosk model directory not found: {_VOSK_LOCAL_DIR}")
+            
+        self.vosk_model = VoskModel(_VOSK_LOCAL_DIR)
+        logger.info("[ModelRegistry] Vosk model ready.")
 
     def _load_donut(self) -> None:
         from transformers import DonutProcessor, VisionEncoderDecoderModel

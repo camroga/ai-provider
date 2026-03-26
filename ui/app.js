@@ -7,7 +7,7 @@
 class SidebarRouter {
     constructor() {
         this._navItems = document.querySelectorAll('.nav-item');
-        this._panels   = document.querySelectorAll('.service-panel');
+        this._panels = document.querySelectorAll('.service-panel');
         this._initEvents();
     }
 
@@ -70,21 +70,21 @@ class BillAPI {
 class BasePanelManager {
     constructor(prefix) {
         this._p = prefix;
-        this.uploadSection  = this._el('upload-section');
-        this.statusSection  = this._el('status-section');
-        this.resultSection  = this._el('result-section');
-        this.dropZone       = this._el('drop-zone');
-        this.fileInput      = this._el('file-input');
-        this.browseLink     = this._el('browse-link');
-        this.loadingState   = this._el('loading-state');
-        this.errorState     = this._el('error-state');
-        this.errorMessage   = this._el('error-message');
-        this.btnRetry       = this._el('btn-retry');
-        this.btnNew         = this._el('btn-new');
-        this.progressFill   = this._el('progress-fill');
+        this.uploadSection = this._el('upload-section');
+        this.statusSection = this._el('status-section');
+        this.resultSection = this._el('result-section');
+        this.dropZone = this._el('drop-zone');
+        this.fileInput = this._el('file-input');
+        this.browseLink = this._el('browse-link');
+        this.loadingState = this._el('loading-state');
+        this.errorState = this._el('error-state');
+        this.errorMessage = this._el('error-message');
+        this.btnRetry = this._el('btn-retry');
+        this.btnNew = this._el('btn-new');
+        this.progressFill = this._el('progress-fill');
         this._progressTimer = null;
         this._progressChars = ['░', '▒', '▓', '█'];
-        this._progressLen   = 16;
+        this._progressLen = 16;
     }
 
     _el(id) { return document.getElementById(`${this._p}-${id}`); }
@@ -107,7 +107,7 @@ class BasePanelManager {
 
         // Buttons
         this.btnRetry.addEventListener('click', () => this._reset());
-        this.btnNew.addEventListener('click',   () => this._reset());
+        this.btnNew.addEventListener('click', () => this._reset());
     }
 
     _reset() {
@@ -140,8 +140,8 @@ class BasePanelManager {
     _startProgress() {
         let frame = 0;
         const chars = this._progressChars;
-        const len   = this._progressLen;
-        const tick  = () => {
+        const len = this._progressLen;
+        const tick = () => {
             let bar = '';
             for (let i = 0; i < len; i++) bar += chars[(i + frame) % chars.length];
             if (this.progressFill) this.progressFill.textContent = bar;
@@ -161,10 +161,10 @@ class BasePanelManager {
 class TranscriptPanelManager extends BasePanelManager {
     constructor() {
         super('t');
-        this.api               = new TranscriptAPI();
-        this.btnCopy           = this._el('btn-copy');
+        this.api = new TranscriptAPI();
+        this.btnCopy = this._el('btn-copy');
         this.transcriptContent = this._el('transcript-content');
-        this.fileInfo          = this._el('file-info');
+        this.fileInfo = this._el('file-info');
         this._bindBase();
         this.btnCopy.addEventListener('click', () => this._copy());
     }
@@ -172,8 +172,8 @@ class TranscriptPanelManager extends BasePanelManager {
     _onFileSelect(files) {
         if (!files || !files.length) return;
         const file = files[0];
-        if (!file.name.toLowerCase().endsWith('.mp3')) {
-            this._showError(`invalid file type: "${file.name}"\nexpected: .mp3`);
+        if (!file.name.toLowerCase().endsWith('.wav')) {
+            this._showError(`invalid file type: "${file.name}"\nexpected: .wav`);
             return;
         }
         this._process(file);
@@ -195,7 +195,7 @@ class TranscriptPanelManager extends BasePanelManager {
         this.uploadSection.classList.add('hidden');
         this.statusSection.classList.add('hidden');
         this.resultSection.classList.remove('hidden');
-        this.fileInfo.textContent          = filename || 'output.txt';
+        this.fileInfo.textContent = filename || 'output.txt';
         this.transcriptContent.textContent = transcript || '// (empty transcript)';
     }
 
@@ -213,16 +213,16 @@ class TranscriptPanelManager extends BasePanelManager {
 }
 
 // ─── Bill Panel Manager ──────────────────────────────────────
-const BILL_EXTENSIONS = ['.jpg','.jpeg','.png','.webp','.tiff','.tif'];
+const BILL_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.tiff', '.tif'];
 
 class BillPanelManager extends BasePanelManager {
     constructor() {
         super('b');
-        this.api         = new BillAPI();
-        this.btnCopy     = this._el('btn-copy');
+        this.api = new BillAPI();
+        this.btnCopy = this._el('btn-copy');
         this.billContent = this._el('bill-content');
-        this.fileInfo    = this._el('file-info');
-        this._billData   = null;
+        this.fileInfo = this._el('file-info');
+        this._billData = null;
         this._bindBase();
         this.btnCopy.addEventListener('click', () => this._copy());
     }

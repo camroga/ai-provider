@@ -12,7 +12,7 @@
 | **Version** | 1.0.0 |
 | **Language** | Python 3.10+ |
 | **Framework** | FastAPI + Uvicorn |
-| **AI Models** | `openai/whisper-base`, `naver-clova-ix/donut-base-finetuned-docvqa` |
+| **AI Models** | `vosk-model-small-es-0.42`, `naver-clova-ix/donut-base-finetuned-docvqa` |
 | **UI** | Vanilla HTML / CSS / JS (terminal-style) |
 | **Repository** | [github.com/camroga/ai-provider](https://github.com/camroga/ai-provider) |
 
@@ -27,7 +27,7 @@
 Install Python dependencies:
 
 ```bash
-pip install fastapi uvicorn python-multipart transformers torch pillow
+pip install fastapi uvicorn python-multipart transformers torch pillow vosk ffmpeg-python
 ```
 
 Install ffmpeg (macOS):
@@ -51,7 +51,7 @@ This saves both models under `models/` in the project root:
 
 ```
 models/
-├── whisper-base/
+├── vosk-model-small-es-0.42/
 └── donut-base-finetuned-docvqa/
 ```
 
@@ -92,7 +92,7 @@ all-in-ai-provider/
 │   ├── infrastructure/
 │   │   └── model_registry.py               # Infrastructure layer — model loading & DI
 │   └── services/
-│       ├── transcript_service.py           # Domain layer — Whisper inference logic
+│       ├── transcript_service.py           # Domain layer — Vosk inference logic
 │       └── bill_recognition_service.py     # Domain layer — Donut inference logic
 ├── models/                                 # Local model cache (gitignored)
 ├── scripts/
@@ -128,25 +128,25 @@ all-in-ai-provider/
 | Property | Value |
 |---|---|
 | **Endpoint** | `POST /api/v1/transcript` |
-| **Accepted input** | `.mp3` audio file (multipart/form-data) |
-| **Model** | `openai/whisper-base` |
-| **Device** | MPS (Apple Silicon) or CPU |
+| **Accepted input** | `.wav` audio file (multipart/form-data) |
+| **Model** | `vosk-model-small-es-0.42` |
+| **Device** | CPU (Vosk optimized) |
 
 **Request (curl):**
 ```bash
 curl -X POST http://127.0.0.1:8081/api/v1/transcript \
-  -F "audio=@your_file.mp3"
+  -F "audio=@your_file.wav"
 ```
 
 **Response:**
 ```json
 {
-  "filename": "your_file.mp3",
+  "filename": "your_file.wav",
   "transcript": "Transcribed text appears here."
 }
 ```
 
-**How it works:** The uploaded audio bytes are written to a temporary `.mp3` file, passed to the Whisper pipeline for automatic speech recognition, and the temporary file is deleted after inference.
+**How it works:** The uploaded audio bytes are written to a temporary `.wav` file, normalized to 16kHz mono PCM using `ffmpeg`, and passed to the Vosk `KaldiRecognizer`. The temporary file is deleted after inference.
 
 ---
 
@@ -189,7 +189,7 @@ curl -X POST http://127.0.0.1:8081/api/v1/bill \
 
 This project is intended for **personal, educational, and research use only**.
 
-- The AI models used (`openai/whisper-base`, `naver-clova-ix/donut-base-finetuned-docvqa`) are subject to their respective licences on [Hugging Face](https://huggingface.co). Review those licences before any commercial deployment.
+- The AI models used (`vosk-model-small-es-0.42`, `naver-clova-ix/donut-base-finetuned-docvqa`) are subject to their respective licences. Vosk models are generally Apache 2.0. Review those licences before any commercial deployment.
 - Do **not** upload sensitive, private, or personally identifiable information (PII) to any publicly hosted instance of this service.
 - The authors provide no warranty of accuracy for transcription or bill recognition results. Always verify critical financial data independently.
 - Redistribution or commercial use of this software requires explicit permission from the project owner.

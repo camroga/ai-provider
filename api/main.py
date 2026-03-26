@@ -17,14 +17,14 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Load whisper pipeline when the server is turning on
+    # Load Vosk model when the server is turning on
     logger.info("Loading models on startup...")
-    whisper_pipeline = model_registry.get_whisper_pipeline()
-    app.state.transcript_service = TranscriptService(whisper_pipeline=whisper_pipeline)
+    vosk_model = model_registry.get_vosk_model()
+    app.state.transcript_service = TranscriptService(vosk_model=vosk_model)
     
     # Initialize bill recognition as well
-    # processor, model = model_registry.get_donut_model()
-    # app.state.bill_recognition_service = BillRecognitionService(processor=processor, model=model)
+    processor, model = model_registry.get_donut_model()
+    app.state.bill_recognition_service = BillRecognitionService(processor=processor, model=model)
     yield
 
 def create_app() -> FastAPI:
