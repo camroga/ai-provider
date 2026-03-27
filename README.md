@@ -122,7 +122,7 @@ all-in-ai-provider/
 | Property | Value |
 |---|---|
 | **Endpoint** | `POST /api/v1/transcript` |
-| **Accepted input** | `.wav` audio file (multipart/form-data) |
+| **Accepted input** | `.wav` audio file (multipart/form-data) or **live recording** |
 | **Model** | `vosk-model-small-es-0.42` |
 | **Device** | CPU (Vosk optimized) |
 
@@ -135,10 +135,13 @@ curl -X POST http://127.0.0.1:8000/api/v1/transcript \
 **Response:**
 ```json
 {
-  "filename": "your_file.wav",
+  "filename": "recorded_audio_123456789.wav",
   "transcript": "Transcribed text appears here."
 }
 ```
+
+**How it works:** The dashboard allows you to either drop a pre-recorded `.wav` file or record audio directly from your microphone. Recorded audio is captured in real-time as a PCM stream, encoded to a `.wav` file, and sent to the Vosk backend for inference. The backend normalizes the audio using `ffmpeg` before decoding speech tokens.
+
 
 ---
 

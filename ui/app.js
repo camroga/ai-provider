@@ -66,6 +66,116 @@ class BillAPI {
     }
 }
 
+// ─── Wav Recorder ───────────────────────────────────────────
+class WavRecorder {
+    constructor() {
+        this.audioContext = null;
+        this.processor = null;
+        this.input = null;
+        this.stream = null;
+        this.leftChannel = [];
+        this.recording = false;
+        this.recordingLength = 0;
+        this.sampleRate = 0;
+    }
+
+    async start() {
+        this.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.sampleRate = this.audioContext.sampleRate;
+        this.input = this.audioContext.createMediaStreamSource(this.stream);
+        // Using ScriptProcessor for simple PCM collection
+        this.processor = this.audioContext.createScriptProcessor(4096, 1, 1);
+
+        this.leftChannel = [];
+        this.recordingLength = 0;
+
+        this.processor.onaudioprocess = (e) => {
+            if (!this.recording) return;
+            const left = e.inputBuffer.getChannelData(0);
+            this.leftChannel.push(new Float32Array(left));
+            this.recordingLength += 4096;
+        };
+
+        this.input.connect(this.processor);
+        this.processor.connect(this.audioContext.destination);
+        this.recording = true;
+    }
+
+    async stop() {
+        this.recording = false;
+        
+        // Stop all tracks in the stream
+        if (this.stream) {
+            this.stream.getTracks().forEach(track => track.stop());
+        }
+
+        if (this.processor) {
+            this.processor.disconnect();
+            this.input.disconnect();
+        }
+        
+        if (this.audioContext) {
+            await this.audioContext.close();
+        }
+
+        // Flatten data
+        const samples = new Float32Array(this.recordingLength);
+        let offset = 0;
+        for (let i = 0; i < this.leftChannel.length; i++) {
+            samples.set(this.leftChannel[i], offset);
+            offset += this.leftChannel[i].length;
+        }
+
+        // Encode to WAV
+        const buffer = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(buffer);
+
+        const writeString = (view, offset, string) => {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        };
+
+        /* RIFF identifier */
+        writeString(view, 0, 'RIFF');
+        /* RIFF chunk length */
+        view.setUint32(4, 36 + samples.length * 2, true);
+        /* RIFF type */
+        writeString(view, 8, 'WAVE');
+        /* format chunk identifier */
+        writeString(view, 12, 'fmt ');
+        /* format chunk length */
+        view.setUint32(16, 16, true);
+        /* sample format (raw) */
+        view.setUint16(20, 1, true);
+        /* channel count */
+        view.setUint16(22, 1, true);
+        /* sample rate */
+        view.setUint32(24, this.sampleRate, true);
+        /* byte rate (sample rate * block align) */
+        view.setUint32(28, this.sampleRate * 2, true);
+        /* block align (channel count * bytes per sample) */
+        view.setUint16(32, 2, true);
+        /* bits per sample */
+        view.setUint16(34, 16, true);
+        /* data chunk identifier */
+        writeString(view, 36, 'data');
+        /* data chunk length */
+        view.setUint32(40, samples.length * 2, true);
+
+        // Write PCM samples
+        let index = 44;
+        for (let i = 0; i < samples.length; i++) {
+            let s = Math.max(-1, Math.min(1, samples[i]));
+            view.setInt16(index, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            index += 2;
+        }
+
+        return new Blob([view], { type: 'audio/wav' });
+    }
+}
+
 // ─── Base Panel Manager ──────────────────────────────────────
 class BasePanelManager {
     constructor(prefix) {
@@ -114,6 +224,7 @@ class BasePanelManager {
         this.fileInput.value = '';
         this._stopProgress();
         this.uploadSection.classList.remove('hidden');
+        if (this.recordingState) this.recordingState.classList.add('hidden');
         this.statusSection.classList.add('hidden');
         this.resultSection.classList.add('hidden');
     }
@@ -165,8 +276,55 @@ class TranscriptPanelManager extends BasePanelManager {
         this.btnCopy = this._el('btn-copy');
         this.transcriptContent = this._el('transcript-content');
         this.fileInfo = this._el('file-info');
+        
+        // Recording elements
+        this.btnRecord = this._el('record-btn');
+        this.btnStop = this._el('btn-stop');
+        this.recordingState = this._el('recording-state');
+        this.recordTimer = this._el('record-timer');
+        
+        this.recorder = new WavRecorder();
+        this._timerInterval = null;
+        this._startTime = 0;
+
         this._bindBase();
         this.btnCopy.addEventListener('click', () => this._copy());
+        this.btnRecord.addEventListener('click', e => { e.stopPropagation(); this._startRecording(); });
+        this.btnStop.addEventListener('click', () => this._stopRecording());
+    }
+
+    async _startRecording() {
+        try {
+            await this.recorder.start();
+            this.uploadSection.classList.add('hidden');
+            this.recordingState.classList.remove('hidden');
+            
+            this._startTime = Date.now();
+            this._timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - this._startTime) / 1000);
+                const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+                const s = String(elapsed % 60).padStart(2, '0');
+                this.recordTimer.textContent = `${m}:${s}`;
+            }, 1000);
+        } catch (err) {
+            console.error('[recorder]', err);
+            this._showError('Microphone access denied or error occurred.');
+        }
+    }
+
+    async _stopRecording() {
+        clearInterval(this._timerInterval);
+        this.recordingState.classList.add('hidden');
+        this._showLoading();
+        
+        try {
+            const blob = await this.recorder.stop();
+            const file = new File([blob], `recorded_audio_${Date.now()}.wav`, { type: 'audio/wav' });
+            this._process(file);
+        } catch (err) {
+            console.error('[recorder stop]', err);
+            this._showError('Failed to encode audio.');
+        }
     }
 
     _onFileSelect(files) {

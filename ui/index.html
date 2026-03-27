@@ -80,10 +80,23 @@
                             <span class="kw">audio.upload</span>(<span class="arg">"your_file.wav"</span>)
                         </p>
                         <p class="zone-sub">
-                            drag &amp; drop here &nbsp;|&nbsp; or <a class="link" id="t-browse-link">browse files</a>
+                            drag &amp; drop here &nbsp;|&nbsp; or <a class="link" id="t-browse-link">browse files</a> &nbsp;|&nbsp; or <a class="link" id="t-record-btn">record audio</a>
                         </p>
                         <span class="zone-format">accepts: .wav</span>
                         <input type="file" id="t-file-input" accept=".wav,audio/wav,audio/x-wav" hidden>
+                    </div>
+                </div>
+
+                <!-- Recording State -->
+                <div id="t-recording-state" class="drop-zone hidden">
+                    <div class="recording-indicator">
+                        <span class="dot"></span>
+                        <span class="rec-text">RECORDING</span>
+                    </div>
+                    <p class="zone-main" id="t-record-timer">00:00</p>
+                    <p class="zone-sub">Capturing audio... Speak clearly into your mic.</p>
+                    <div class="recording-actions">
+                        <button class="btn-ascii danger" id="t-btn-stop">stop</button>
                     </div>
                 </div>
 

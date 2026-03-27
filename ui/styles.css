@@ -495,6 +495,45 @@ section, .service-panel > div {
 ::-webkit-scrollbar-thumb      { background: var(--divider-mid); }
 ::-webkit-scrollbar-thumb:hover{ background: var(--text-dim); }
 
+/* ===================== RECORDING STATE ============ */
+#t-recording-state {
+    border-color: var(--error-col);
+    cursor: default;
+}
+
+.recording-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.recording-indicator .dot {
+    width: 8px;
+    height: 8px;
+    background-color: var(--error-col);
+    border-radius: 50%;
+    animation: pulse-red 1.2s infinite ease-in-out;
+}
+
+.recording-indicator .rec-text {
+    font-size: 10px;
+    color: var(--error-col);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+}
+
+.recording-actions {
+    margin-top: 1.25rem;
+}
+
+@keyframes pulse-red {
+    0%   { transform: scale(0.9); opacity: 1; }
+    50%  { transform: scale(1.2); opacity: 0.6; }
+    100% { transform: scale(0.9); opacity: 1; }
+}
+
 /* ===================== UTILITY ================== */
 
 .hidden { display: none !important; }
