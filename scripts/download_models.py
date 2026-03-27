@@ -19,16 +19,16 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 MODELS_DIR = ROOT_DIR / "models"
 MODELS_DIR.mkdir(exist_ok=True)
 
+# Set HF_HOME so models are downloaded into our models/ folder
+os.environ["HF_HOME"] = str(MODELS_DIR)
+
 # Using vosk-model-small-es-0.42
 VOSK_MODEL_NAME = "vosk-model-small-es-0.42"
 VOSK_MODEL_URL = f"https://alphacephei.com/vosk/models/{VOSK_MODEL_NAME}.zip"
 VOSK_LOCAL_DIR = MODELS_DIR / VOSK_MODEL_NAME
 
-# PaddleOCR models
-PADDLE_DET_ID = "PaddlePaddle/PP-OCRv3_mobile_det"
-PADDLE_REC_ID = "PaddlePaddle/PP-OCRv3_mobile_rec"
-PADDLE_DET_DIR = MODELS_DIR / "PP-OCRv3_mobile_det"
-PADDLE_REC_DIR = MODELS_DIR / "PP-OCRv3_mobile_rec"
+# deepghs/paddleocr (ONNX)
+PADDLE_ONNX_REPO = "deepghs/paddleocr"
 
 
 def download_vosk() -> None:
@@ -57,20 +57,13 @@ def download_vosk() -> None:
 def download_paddle_ocr() -> None:
     from huggingface_hub import snapshot_download
 
-    print(f"[paddle] Downloading detection model: {PADDLE_DET_ID} …")
+    print(f"[paddle] Downloading ONNX models from {PADDLE_ONNX_REPO} …")
+    # With HF_HOME set, this will download into models/hub/
     snapshot_download(
-        repo_id=PADDLE_DET_ID,
-        local_dir=PADDLE_DET_DIR,
+        repo_id=PADDLE_ONNX_REPO,
         local_dir_use_symlinks=False,
     )
-
-    print(f"[paddle] Downloading recognition model: {PADDLE_REC_ID} …")
-    snapshot_download(
-        repo_id=PADDLE_REC_ID,
-        local_dir=PADDLE_REC_DIR,
-        local_dir_use_symlinks=False,
-    )
-    print(f"[paddle] Models saved to {MODELS_DIR}")
+    print(f"[paddle] Models cached in {MODELS_DIR}")
 
 
 if __name__ == "__main__":

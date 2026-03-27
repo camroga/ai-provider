@@ -21,8 +21,6 @@ _ROOT_DIR = Path(__file__).resolve().parent.parent.parent  # repo root
 _MODELS_DIR = _ROOT_DIR / "models"
 # Using vosk-model-small-es-0.42
 _VOSK_LOCAL_DIR = str(_MODELS_DIR / "vosk-model-small-es-0.42")
-_PADDLE_DET_DIR = str(_MODELS_DIR / "PP-OCRv3_mobile_det")
-_PADDLE_REC_DIR = str(_MODELS_DIR / "PP-OCRv3_mobile_rec")
 
 
 def _resolve_device() -> str:
@@ -42,8 +40,8 @@ class ModelRegistry:
     ----------
     vosk_model : vosk.Model
         Vosk model loaded from local disk.
-    paddle_ocr : paddleocr.PaddleOCR
-        PaddleOCR instance configured with local models.
+    paddle_ocr : Callable
+        OCR functional interface from dghs-imgutils.
     device : str
         Active compute device ('cuda', 'mps', or 'cpu').
     """
@@ -91,19 +89,19 @@ class ModelRegistry:
         logger.info("[ModelRegistry] Vosk model ready.")
 
     def _load_paddle_ocr(self) -> None:
-        from paddleocr import PaddleOCR
+        from imgutils.ocr import ocr
+        import numpy as np
 
-        logger.info("[ModelRegistry] Loading PaddleOCR models …")
-        use_gpu = self.device in ["cuda", "mps"]
-        
-        self.paddle_ocr = PaddleOCR(
-            text_detection_model_name="PP-OCRv3_mobile_det",
-            text_detection_model_dir=_PADDLE_DET_DIR,
-            text_recognition_model_name="PP-OCRv3_mobile_rec",
-            text_recognition_model_dir=_PADDLE_REC_DIR,
-            lang="en"
-        )
-        logger.info("[ModelRegistry] PaddleOCR ready.")
+        logger.info("[ModelRegistry] Warming up deepghs/paddleocr (ONNX) …")
+        # Run a dummy inference to ensure models are loaded/downloaded
+        dummy_img = np.zeros((1, 1, 3), dtype=np.uint8)
+        try:
+            ocr(dummy_img)
+        except Exception as e:
+            logger.warning(f"[ModelRegistry] Warm-up failed (this is expected if models aren't downloaded yet): {e}")
+            
+        self.paddle_ocr = ocr
+        logger.info("[ModelRegistry] deepghs/paddleocr ready.")
 
 
 # ---------------------------------------------------------------------------

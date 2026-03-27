@@ -15,8 +15,8 @@ soundfile
 numpy
 accelerate
 ffmpeg-python
-paddlepaddle
-paddleocr
+dghs-imgutils
+onnxruntime
 
 # Utilities
 sentencepiece

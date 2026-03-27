@@ -1,5 +1,9 @@
-import logging
 import os
+# Set HF_HOME to the project's models directory before other imports
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.environ["HF_HOME"] = os.path.join(_ROOT_DIR, "models")
+
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles

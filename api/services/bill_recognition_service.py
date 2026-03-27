@@ -52,21 +52,17 @@ class BillRecognitionService:
         """
         # PaddleOCR can take bytes or a PIL image.
         # However, it often prefers a path or a numpy array (cv2 style).
-        # We'll use the PIL image and convert to numpy if needed.
+        # We'll use the PIL image directly.
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        import numpy as np
-        img_array = np.array(image)
 
-        # Run OCR
-        # result is a list of [box, (text, score)]
-        logger.info("[BillRecognitionService] Running PaddleOCR ...")
-        ocr_result = self._ocr.ocr(img_array)
+        # result is a list of (bbox, text, confidence)
+        logger.info("[BillRecognitionService] Running deepghs/paddleocr ...")
+        ocr_result = self._ocr(image)
         
         # Flatten and extract text
         full_text = []
-        if ocr_result and ocr_result[0]:
-            for line in ocr_result[0]:
-                full_text.append(line[1][0])
+        for bbox, text, confidence in ocr_result:
+            full_text.append(text)
         
         text_blob = "\n".join(full_text)
         

@@ -12,7 +12,7 @@
 | **Version** | 1.0.0 |
 | **Language** | Python 3.10+ |
 | **Framework** | FastAPI + Uvicorn |
-| **AI Models** | `vosk-model-small-es-0.42`, `PaddlePaddle/PP-OCRv3_mobile` |
+| **AI Models** | `vosk-model-small-es-0.42`, `deepghs/paddleocr` (ONNX) |
 | **UI** | Vanilla HTML / CSS / JS (terminal-style) |
 | **Repository** | [github.com/camroga/ai-provider](https://github.com/camroga/ai-provider) |
 
@@ -27,7 +27,7 @@
 Install Python dependencies:
 
 ```bash
-pip install fastapi uvicorn python-multipart torch pillow vosk ffmpeg-python paddlepaddle paddleocr
+pip install fastapi uvicorn python-multipart torch pillow vosk ffmpeg-python dghs-imgutils onnxruntime
 ```
 
 Install ffmpeg (macOS):
@@ -52,8 +52,7 @@ This saves both models under `models/` in the project root:
 ```
 models/
 ├── vosk-model-small-es-0.42/
-├── PP-OCRv3_mobile_det/
-└── PP-OCRv3_mobile_rec/
+└── deepghs_paddleocr/
 ```
 
 > **Note:** Downloading requires an internet connection and will take a few minutes
@@ -157,8 +156,8 @@ curl -X POST http://127.0.0.1:8081/api/v1/transcript \
 |---|---|
 | **Endpoint** | `POST /api/v1/bill` |
 | **Accepted input** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.tiff` image (multipart/form-data) |
-| **Model** | `PaddlePaddle/PP-OCRv3_mobile` |
-| **Device** | CPU / GPU |
+| **Model** | `deepghs/paddleocr` (ONNX) |
+| **Device** | CPU (ONNX optimized) |
 
 **Request (curl):**
 ```bash
