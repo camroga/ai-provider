@@ -1,14 +1,11 @@
 """
 Presentation layer — Bill Recognition router.
-
-Dependency injection wires the pre-loaded Donut processor and model from
-ModelRegistry into BillRecognitionService. No model loading happens here.
 """
 
 import logging
-from typing import Protocol
+from typing import Annotated, Protocol
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +20,7 @@ class IBillRecognitionService(Protocol):
     """Contract for bill/invoice recognition services."""
 
     def get_bill_information(self, image_bytes: bytes) -> dict:
+        """Processes an image and returns structured information."""
         ...
 
 
@@ -30,57 +28,53 @@ class IBillRecognitionService(Protocol):
 # Infrastructure / Dependency Injection
 # ---------------------------------------------------------------------------
 
-def get_ai_service(request: Request) -> IBillRecognitionService:
-    """Provide a BillRecognitionService fetched from the application state."""
-    return request.app.state.bill_recognition_service
+def get_bill_service(request: Request) -> IBillRecognitionService:
+    """Provide a BillRecognitionService from the app state."""
+    service = getattr(request.app.state, "bill_recognition_service", None)
+    if not service:
+        raise HTTPException(status_code=503, detail="Bill recognition service not available")
+    return service
 
 
 # ---------------------------------------------------------------------------
-# Presentation / Controllers
+# Router Definition
 # ---------------------------------------------------------------------------
 
-class BillRecognitionAPI:
-    """API Controller grouping all bill-recognition-related endpoints."""
+router = APIRouter(tags=["Bill Recognition"])
 
-    def __init__(self) -> None:
-        self.router = APIRouter(tags=["Bill Recognition"])
-        self._setup_routes()
 
-    def _setup_routes(self) -> None:
-        self.router.add_api_route(
-            "/bill",
-            self.upload_image_for_bill_information,
-            methods=["POST"],
-            summary="Upload a bill/invoice image to receive structured information",
+@router.post(
+    "/bill",
+    summary="Upload a bill/invoice image to receive structured information",
+    response_description="Structured information extracted from the bill image",
+)
+async def upload_image_for_bill_information(
+    image: Annotated[UploadFile, File(description="Bill/invoice image file")],
+    service: Annotated[IBillRecognitionService, Depends(get_bill_service)],
+) -> dict:
+    """
+    Endpoint to process an uploaded bill image and extract relevant information such as:
+    - Total Amount
+    - Date
+    - Vendor (NIF)
+    - Full text transcript
+    """
+    if not image.filename:
+        raise HTTPException(status_code=400, detail="Filename missing")
+
+    filename_lower = image.filename.lower()
+    if not filename_lower.endswith(SUPPORTED_EXTENSIONS):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type. Supported extensions: {', '.join(SUPPORTED_EXTENSIONS)}",
         )
 
-    async def upload_image_for_bill_information(
-        self,
-        image: UploadFile = File(...),
-        service: IBillRecognitionService = Depends(get_ai_service),
-    ) -> dict:
-        if not image.filename:
-            raise HTTPException(status_code=400, detail="Filename missing")
-
-        if not image.filename.lower().endswith(SUPPORTED_EXTENSIONS):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unsupported file type. Supported: {', '.join(SUPPORTED_EXTENSIONS)}",
-            )
-
+    try:
         image_bytes = await image.read()
-
-        try:
-            bill_info = service.get_bill_information(image_bytes)
-        except Exception as e:
-            logger.error(f"Error during bill recognition: {e}", exc_info=True)
-            raise HTTPException(
-                status_code=500, detail="Internal server error during bill recognition."
-            )
-
+        bill_info = service.get_bill_information(image_bytes)
         return {"filename": image.filename, "bill_information": bill_info}
-
-
-# Expose the configured router
-api_controller = BillRecognitionAPI()
-router = api_controller.router
+    except Exception as e:
+        logger.error(f"Error during bill recognition for {image.filename}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="Internal error during bill recognition process."
+        )

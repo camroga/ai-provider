@@ -22,18 +22,12 @@
 
 - Python 3.10+
 - [PyTorch](https://pytorch.org/) (with optional MPS support on Apple Silicon)
-- `ffmpeg` (required by Whisper for audio decoding)
+- `ffmpeg` (required for audio decoding)
 
 Install Python dependencies:
 
 ```bash
 pip install fastapi uvicorn python-multipart torch pillow vosk ffmpeg-python dghs-imgutils onnxruntime
-```
-
-Install ffmpeg (macOS):
-
-```bash
-brew install ffmpeg
 ```
 
 ---
@@ -56,7 +50,7 @@ models/
 ```
 
 > **Note:** Downloading requires an internet connection and will take a few minutes
-> depending on your bandwidth (~3 GB total). The server loads models from this local
+> depending on your bandwidth. The server loads models from this local
 > directory at startup — no network calls are made at runtime.
 
 ---
@@ -66,16 +60,16 @@ models/
 From the project root directory:
 
 ```bash
-uvicorn api.main:app --reload --host 127.0.0.1 --port 8081
+uvicorn api.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The server starts at **http://127.0.0.1:8081**.
+The server starts at **http://127.0.0.1:8000**.
 
 | Path | Description |
 |---|---|
-| `http://127.0.0.1:8081/` | Web UI dashboard |
-| `http://127.0.0.1:8081/api/v1/health` | Health check |
-| `http://127.0.0.1:8081/docs` | Interactive API docs (Swagger UI) |
+| `http://127.0.0.1:8000/` | Web UI dashboard |
+| `http://127.0.0.1:8000/api/v1/health` | Health check |
+| `http://127.0.0.1:8000/docs` | Interactive API docs (Swagger UI) |
 
 ---
 
@@ -86,11 +80,11 @@ The project follows a **layered architecture** with a clear separation of concer
 ```
 all-in-ai-provider/
 ├── api/
-│   ├── main.py                             # App factory — wires routers & mounts UI
+│   ├── main.py                             # App factory & Lifespan management
 │   ├── get_transcript_from_audio.py        # Presentation layer — audio endpoint
 │   ├── get_bill_information_from_image.py  # Presentation layer — bill endpoint
 │   ├── infrastructure/
-│   │   └── model_registry.py               # Infrastructure layer — model loading & DI
+│   │   └── model_registry.py               # Infrastructure layer — Lazy-loaded models
 │   └── services/
 │       ├── transcript_service.py           # Domain layer — Vosk inference logic
 │       └── bill_recognition_service.py     # Domain layer — PaddleOCR inference logic
@@ -108,16 +102,16 @@ all-in-ai-provider/
 | Layer | Files | Responsibility |
 |---|---|---|
 | **Presentation** | `get_transcript_from_audio.py`, `get_bill_information_from_image.py` | HTTP routing, input validation, dependency injection |
-| **Domain / Services** | `services/transcript_service.py`, `services/bill_recognition_service.py` | Pure inference logic — no model loading |
-| **Infrastructure** | `infrastructure/model_registry.py` | Load models from disk at startup; expose to DI layer |
-| **Application** | `main.py` | App factory, startup event, router registration, static file mounting |
+| **Domain / Services** | `services/transcript_service.py`, `services/bill_recognition_service.py` | Pure inference logic |
+| **Infrastructure** | `infrastructure/model_registry.py` | Lazy-loading models from disk; device resolution |
+| **Application** | `main.py` | App factory, lifespan events, router registration, static file mounting |
 | **UI** | `ui/` | Static frontend served directly by FastAPI |
 
 ### Key Design Patterns
 
-- **Protocol-based interfaces** — Each router defines a `Protocol` (e.g. `IAudioTranscriptService`) so the service implementation is injected via FastAPI's `Depends`, making it easy to swap or mock.
-- **Singleton model registry** — `ModelRegistry` is initialized once at startup via `@app.on_event("startup")` and holds all loaded models. Services receive models via constructor injection — zero loading at request time.
-- **Application factory** — `create_app()` in `main.py` builds and configures the `FastAPI` instance, keeping setup testable and separated from execution.
+- **Dependency Injection** — Routers receive service instances via FastAPI's `Depends`, making the system modular and testable.
+- **Lazy Loading** — `ModelRegistry` (singleton) loads models on demand during initial service instantiation, minimizing memory footprint until needed.
+- **Lifespan Management** — `api/main.py` uses the `lifespan` async context manager to initialize shared services (Transcript, Bill Recognition) when the server starts.
 
 ---
 
@@ -134,7 +128,7 @@ all-in-ai-provider/
 
 **Request (curl):**
 ```bash
-curl -X POST http://127.0.0.1:8081/api/v1/transcript \
+curl -X POST http://127.0.0.1:8000/api/v1/transcript \
   -F "audio=@your_file.wav"
 ```
 
@@ -146,8 +140,6 @@ curl -X POST http://127.0.0.1:8081/api/v1/transcript \
 }
 ```
 
-**How it works:** The uploaded audio bytes are written to a temporary `.wav` file, normalized to 16kHz mono PCM using `ffmpeg`, and passed to the Vosk `KaldiRecognizer`. The temporary file is deleted after inference.
-
 ---
 
 ### 2. Bill / Invoice Recognition — `image.bill_scan`
@@ -155,13 +147,13 @@ curl -X POST http://127.0.0.1:8081/api/v1/transcript \
 | Property | Value |
 |---|---|
 | **Endpoint** | `POST /api/v1/bill` |
-| **Accepted input** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.tiff` image (multipart/form-data) |
+| **Accepted input** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.tiff` (image/multipart) |
 | **Model** | `deepghs/paddleocr` (ONNX) |
 | **Device** | CPU (ONNX optimized) |
 
 **Request (curl):**
 ```bash
-curl -X POST http://127.0.0.1:8081/api/v1/bill \
+curl -X POST http://127.0.0.1:8000/api/v1/bill \
   -F "image=@invoice.jpg"
 ```
 
@@ -180,15 +172,13 @@ curl -X POST http://127.0.0.1:8081/api/v1/bill \
 }
 ```
 
-**How it works:** The image is processed through the PaddleOCR pipeline (detection and recognition). A simple heuristic parser then extracts the vendor name, date, and total amount from the recognized text. The full OCR text is also returned for reference.
-
 ---
 
 ## Terms of Use
 
 This project is intended for **personal, educational, and research use only**.
 
-- The AI models used (`vosk-model-small-es-0.42`, `naver-clova-ix/donut-base-finetuned-docvqa`) are subject to their respective licences. Vosk models are generally Apache 2.0. Review those licences before any commercial deployment.
+- The AI models used (`vosk-model-small-es-0.42`, `deepghs/paddleocr`) are subject to their respective licenses. Vosk models are generally Apache 2.0. Review those licenses before any commercial deployment.
 - Do **not** upload sensitive, private, or personally identifiable information (PII) to any publicly hosted instance of this service.
 - The authors provide no warranty of accuracy for transcription or bill recognition results. Always verify critical financial data independently.
-- Redistribution or commercial use of this software requires explicit permission from the project owner.
+

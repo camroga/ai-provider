@@ -7,8 +7,6 @@ The Vosk model is injected at construction time from the ModelRegistry.
 
 import json
 import logging
-import os
-import tempfile
 from typing import Any
 
 import ffmpeg
@@ -33,55 +31,31 @@ class TranscriptService:
     def get_transcript(self, audio_bytes: bytes) -> str:
         """
         Processes audio data and returns the transcript using Vosk.
-        Uses ffmpeg to normalize audio to 16kHz mono PCM.
-
-        Parameters
-        ----------
-        audio_bytes : bytes
-            Raw audio bytes (wav).
-
-        Returns
-        -------
-        str
-            Transcribed text.
+        Uses ffmpeg to normalize audio to 16kHz mono PCM via pipes (no temp files).
         """
-        logger.info(f"Starting transcript generation for {len(audio_bytes)} bytes of audio data")
+        logger.info(f"Generating transcript for {len(audio_bytes)} bytes of audio")
         
-        # Write bytes to a temporary file
-        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-            tmp.write(audio_bytes)
-            tmp_path = tmp.name
-
         try:
-            logger.info("Normalizing audio and running Vosk transcription")
-            
-            # Use ffmpeg to convert to 16kHz mono s16le PCM
+            # Use ffmpeg to convert to 16kHz mono s16le PCM via stdin pipe
             process = (
                 ffmpeg
-                .input(tmp_path)
+                .input("pipe:")
                 .output("pipe:", format="s16le", acodec="pcm_s16le", ac=1, ar=16000)
-                .run_async(pipe_stdout=True, pipe_stderr=True, quiet=True)
+                .run_async(pipe_stdin=True, pipe_stdout=True, pipe_stderr=True, quiet=True)
             )
-
+            
+            # Pipe the audio bytes and get the PCM output
+            pcm_data, _ = process.communicate(input=audio_bytes)
+            
             rec = KaldiRecognizer(self._model, 16000)
+            rec.AcceptWaveform(pcm_data)
             
-            while True:
-                data = process.stdout.read(4000)
-                if len(data) == 0:
-                    break
-                if rec.AcceptWaveform(data):
-                    pass
+            result = json.loads(rec.FinalResult())
+            transcript_text = result.get("text", "").strip()
+            
+            logger.info(f"Transcription complete: {len(transcript_text)} characters")
+            return transcript_text
 
-            result_json = rec.FinalResult()
-            result = json.loads(result_json)
-            transcript_text = result.get("text", "")
-            
-            logger.info(f"Transcription successful, generated {len(transcript_text)} characters")
         except Exception as e:
-            logger.error(f"Error during Vosk transcription: {e}", exc_info=True)
+            logger.error(f"Error during transcription: {e}")
             raise
-        finally:
-            if os.path.exists(tmp_path):
-                os.remove(tmp_path)
-
-        return transcript_text.strip()

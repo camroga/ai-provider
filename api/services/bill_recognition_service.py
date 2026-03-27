@@ -2,7 +2,7 @@
 Service layer — Bill Recognition Service.
 
 Pure business logic: no model loading here.
-The Donut processor and model are injected at construction time from the ModelRegistry.
+The OCR model is injected at construction time from the ModelRegistry.
 """
 
 import io
@@ -16,22 +16,13 @@ logger = logging.getLogger(__name__)
 
 class BillRecognitionService:
     """
-    Service handling business logic for bill/invoice recognition using Donut.
+    Service handling business logic for bill/invoice recognition using PaddleOCR.
 
     Parameters
     ----------
-    ocr : paddleocr.PaddleOCR
-        Pre-loaded PaddleOCR instance (injected by the DI layer).
+    ocr : Any
+        Pre-loaded OCR instance (injected by the DI layer).
     """
-
-    # Default questions to extract key bill fields
-    DEFAULT_QUESTIONS = [
-        "What is the total amount?",
-        "What is the date?",
-        "What is the vendor name?",
-        "What is the invoice number?",
-        "What is the tax amount?",
-    ]
 
     def __init__(self, ocr: Any) -> None:
         self._ocr = ocr
@@ -81,21 +72,23 @@ class BillRecognitionService:
             "Vendor": "Not found"
         }
         
-        # Try to find currency-like amounts
-        amount_matches = re.findall(r"(\d+[\.,]\d{2})", text)
-        if amount_matches:
-            # Often the largest or last amount is the total
-            results["Total Amount"] = amount_matches[-1]
+        # 1. Total Amount: Number after the text 'Total'
+        # Matches patterns like 'Total 123.45', 'Total Amount: 123.45', 'TOTAL: 123.45'
+        # Skip intermediate words (e.g., 'Amount', 'Net') using .*? up to the first amount pattern.
+        total_match = re.search(r"Total.*?(\d+[\.,]\d{2})", text, re.IGNORECASE | re.DOTALL)
+        if total_match:
+            results["Total Amount"] = total_match.group(1)
             
-        # Try to find dates (simple patterns)
+        # 2. Date (kept from previous implementation)
         date_matches = re.findall(r"(\d{2}/\d{2}/\d{2,4}|\d{4}-\d{2}-\d{2})", text)
         if date_matches:
             results["Date"] = date_matches[0]
             
-        # Vendor is usually the first line
-        lines = text.split("\n")
-        if lines:
-            results["Vendor"] = lines[0]
+        # 3. Vendor: Info after 'NIF:' or 'NIT:'
+        # Matches patterns like 'NIF: 12345678A', 'NIF-B12345678', 'nif 98765432-Z', 'NIT:9009432434'
+        vendor_match = re.search(r"(?:NIF|NIT)\s*[:\-]?\s*(\S+)", text, re.IGNORECASE)
+        if vendor_match:
+            results["Vendor"] = vendor_match.group(1)
             
         return results
 

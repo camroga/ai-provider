@@ -1,14 +1,11 @@
 """
 Presentation layer — Audio Transcript router.
-
-Dependency injection wires the pre-loaded Whisper pipeline from ModelRegistry
-into TranscriptService. No model loading happens here.
 """
 
 import logging
-from typing import Protocol
+from typing import Annotated, Protocol
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +18,7 @@ class IAudioTranscriptService(Protocol):
     """Contract for audio transcription services."""
 
     def get_transcript(self, audio_bytes: bytes) -> str:
+        """Processes audio bytes and returns a transcript string."""
         ...
 
 
@@ -28,65 +26,51 @@ class IAudioTranscriptService(Protocol):
 # Infrastructure / Dependency Injection
 # ---------------------------------------------------------------------------
 
-def get_ai_service(request: Request) -> IAudioTranscriptService:
-    """Provide a TranscriptService fetched from the application state."""
-    return request.app.state.transcript_service
+def get_transcript_service(request: Request) -> IAudioTranscriptService:
+    """Provide a TranscriptService from the app state."""
+    service = getattr(request.app.state, "transcript_service", None)
+    if not service:
+        raise HTTPException(status_code=503, detail="Transcript service not available")
+    return service
 
 
 # ---------------------------------------------------------------------------
-# Presentation / Controllers
+# Router Definition
 # ---------------------------------------------------------------------------
 
-class AudioTranscriptAPI:
-    """API Controller grouping all transcript-related endpoints."""
+router = APIRouter(tags=["Audio Transcription"])
 
-    def __init__(self) -> None:
-        self.router = APIRouter(tags=["Audio Transcription"])
-        self._setup_routes()
 
-    def _setup_routes(self) -> None:
-        self.router.add_api_route(
-            "/transcript",
-            self.upload_audio_for_transcript,
-            methods=["POST"],
-            summary="Upload audio to receive transcript text",
+@router.post(
+    "/transcript",
+    summary="Upload audio to receive transcript text",
+    response_description="The transcribed text from the audio file",
+)
+async def upload_audio_for_transcript(
+    audio: Annotated[UploadFile, File(description="Audio file (only .wav supported)")],
+    service: Annotated[IAudioTranscriptService, Depends(get_transcript_service)],
+) -> dict:
+    """
+    Endpoint to process an uploaded audio file and return its transcription.
+    Currently, only WAV files are supported.
+    """
+    logger.info(f"Received transcription request for {audio.filename}")
+
+    if not audio.filename:
+        raise HTTPException(status_code=400, detail="Filename missing")
+
+    if not audio.filename.lower().endswith(".wav"):
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Only .wav files are supported.",
         )
 
-    async def upload_audio_for_transcript(
-        self,
-        audio: UploadFile = File(...),
-        service: IAudioTranscriptService = Depends(get_ai_service),
-    ) -> dict:
-        logger.info(f"Received audio transcription request for file: {audio.filename}")
-        if not audio.filename:
-            logger.warning("Transcription request rejected: Filename missing")
-            raise HTTPException(status_code=400, detail="Filename missing")
-
-        if not audio.filename.lower().endswith(".wav"):
-            logger.warning(f"Transcription request rejected: Unsupported file extension for {audio.filename}")
-            raise HTTPException(
-                status_code=400, detail="Only .wav files are supported"
-            )
-
-        logger.info(f"Reading audio bytes for {audio.filename}")
-        audio_read = await audio.read()
-        if not isinstance(audio_read, bytes):
-            raise HTTPException(status_code=500, detail="Expected bytes from audio read")
-        audio_bytes: bytes = audio_read
-
-        try:
-            logger.info(f"Passing {len(audio_bytes)} bytes to transcript service")
-            transcript_text = service.get_transcript(audio_bytes)
-            logger.info(f"Successfully transcribed audio file: {audio.filename}")
-        except Exception as e:
-            logger.error(f"Error during audio transcription: {e}", exc_info=True)
-            raise HTTPException(
-                status_code=500, detail="Internal server error during transcription."
-            )
-
+    try:
+        audio_bytes = await audio.read()
+        transcript_text = service.get_transcript(audio_bytes)
         return {"filename": audio.filename, "transcript": transcript_text}
-
-
-# Expose the configured router
-api_controller = AudioTranscriptAPI()
-router = api_controller.router
+    except Exception as e:
+        logger.error(f"Error during transcription for {audio.filename}: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=500, detail="Internal error during transcription process."
+        )
