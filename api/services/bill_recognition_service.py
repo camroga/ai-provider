@@ -7,10 +7,8 @@ The Donut processor and model are injected at construction time from the ModelRe
 
 import io
 import logging
-import re
 from typing import Any
 
-import torch
 from PIL import Image
 
 logger = logging.getLogger(__name__)
@@ -22,10 +20,8 @@ class BillRecognitionService:
 
     Parameters
     ----------
-    processor : transformers.DonutProcessor
-        Pre-loaded Donut processor (injected by the DI layer).
-    model : transformers.VisionEncoderDecoderModel
-        Pre-loaded Donut model already moved to the target device (injected).
+    ocr : paddleocr.PaddleOCR
+        Pre-loaded PaddleOCR instance (injected by the DI layer).
     """
 
     # Default questions to extract key bill fields
@@ -37,10 +33,8 @@ class BillRecognitionService:
         "What is the tax amount?",
     ]
 
-    def __init__(self, processor: Any, model: Any) -> None:
-        self._processor = processor
-        self._model = model
-        self._device = next(model.parameters()).device
+    def __init__(self, ocr: Any) -> None:
+        self._ocr = ocr
 
     def get_bill_information(self, image_bytes: bytes) -> dict:
         """
@@ -54,46 +48,58 @@ class BillRecognitionService:
         Returns
         -------
         dict
-            Dictionary containing answers to common bill-related questions.
+            Dictionary containing extracted fields and full text.
         """
+        # PaddleOCR can take bytes or a PIL image.
+        # However, it often prefers a path or a numpy array (cv2 style).
+        # We'll use the PIL image and convert to numpy if needed.
         image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        import numpy as np
+        img_array = np.array(image)
 
-        results = {}
-        for question in self.DEFAULT_QUESTIONS:
-            results[question] = self._ask(image, question)
+        # Run OCR
+        # result is a list of [box, (text, score)]
+        logger.info("[BillRecognitionService] Running PaddleOCR ...")
+        ocr_result = self._ocr.ocr(img_array)
+        
+        # Flatten and extract text
+        full_text = []
+        if ocr_result and ocr_result[0]:
+            for line in ocr_result[0]:
+                full_text.append(line[1][0])
+        
+        text_blob = "\n".join(full_text)
+        
+        # Basic heuristic extraction
+        entities = self._extract_entities(text_blob)
+        
+        return {"entities": entities, "full_text": text_blob}
 
-        return {"entities": results}
+    def _extract_entities(self, text: str) -> dict:
+        """Simple heuristic extraction from OCR text."""
+        import re
+        
+        results = {
+            "Total Amount": "Not found",
+            "Date": "Not found",
+            "Vendor": "Not found"
+        }
+        
+        # Try to find currency-like amounts
+        amount_matches = re.findall(r"(\d+[\.,]\d{2})", text)
+        if amount_matches:
+            # Often the largest or last amount is the total
+            results["Total Amount"] = amount_matches[-1]
+            
+        # Try to find dates (simple patterns)
+        date_matches = re.findall(r"(\d{2}/\d{2}/\d{2,4}|\d{4}-\d{2}-\d{2})", text)
+        if date_matches:
+            results["Date"] = date_matches[0]
+            
+        # Vendor is usually the first line
+        lines = text.split("\n")
+        if lines:
+            results["Vendor"] = lines[0]
+            
+        return results
 
-    # ------------------------------------------------------------------
-    # Internal helpers
-    # ------------------------------------------------------------------
-
-    def _ask(self, image: Image.Image, question: str) -> str:
-        """Runs a single DocVQA question through the Donut model."""
-        task_prompt = f"<s_docvqa><s_question>{question}</s_question><s_answer>"
-
-        decoder_input_ids = self._processor.tokenizer(
-            task_prompt,
-            add_special_tokens=False,
-            return_tensors="pt",
-        ).input_ids.to(self._device)
-
-        pixel_values = (
-            self._processor(image, return_tensors="pt").pixel_values.to(self._device)
-        )
-
-        with torch.no_grad():
-            outputs = self._model.generate(
-                pixel_values,
-                decoder_input_ids=decoder_input_ids,
-                max_new_tokens=128,
-                pad_token_id=self._processor.tokenizer.pad_token_id,
-                eos_token_id=self._processor.tokenizer.eos_token_id,
-            )
-
-        sequence = self._processor.batch_decode(outputs.tolist())[0]
-        sequence = sequence.replace(self._processor.tokenizer.eos_token, "")
-        sequence = sequence.replace(self._processor.tokenizer.pad_token, "")
-
-        match = re.search(r"<s_answer>(.*?)(?:</s_answer>|$)", sequence, re.DOTALL)
-        return match.group(1).strip() if match else sequence.strip()

@@ -21,7 +21,8 @@ _ROOT_DIR = Path(__file__).resolve().parent.parent.parent  # repo root
 _MODELS_DIR = _ROOT_DIR / "models"
 # Using vosk-model-small-es-0.42
 _VOSK_LOCAL_DIR = str(_MODELS_DIR / "vosk-model-small-es-0.42")
-_DONUT_LOCAL_DIR = str(_MODELS_DIR / "donut-base-finetuned-docvqa")
+_PADDLE_DET_DIR = str(_MODELS_DIR / "PP-OCRv3_mobile_det")
+_PADDLE_REC_DIR = str(_MODELS_DIR / "PP-OCRv3_mobile_rec")
 
 
 def _resolve_device() -> str:
@@ -41,10 +42,8 @@ class ModelRegistry:
     ----------
     vosk_model : vosk.Model
         Vosk model loaded from local disk.
-    donut_processor : transformers.DonutProcessor
-        Donut processor loaded from local disk.
-    donut_model : transformers.VisionEncoderDecoderModel
-        Donut model loaded from local disk, moved to the best device.
+    paddle_ocr : paddleocr.PaddleOCR
+        PaddleOCR instance configured with local models.
     device : str
         Active compute device ('cuda', 'mps', or 'cpu').
     """
@@ -52,8 +51,7 @@ class ModelRegistry:
     def __init__(self) -> None:
         self.device: str = ""
         self.vosk_model: Any = None
-        self.donut_processor: Any = None
-        self.donut_model: Any = None
+        self.paddle_ocr: Any = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -66,16 +64,16 @@ class ModelRegistry:
             
         return self.vosk_model
 
-    def get_donut_model(self) -> tuple[Any, Any]:
-        """Lazy load and return the Donut processor and model."""
+    def get_paddle_ocr(self) -> Any:
+        """Lazy load and return the PaddleOCR instance."""
         if not self.device:
             self.device = _resolve_device()
             logger.info(f"[ModelRegistry] Using device: {self.device}")
             
-        if self.donut_processor is None or self.donut_model is None:
-            self._load_donut()
+        if self.paddle_ocr is None:
+            self._load_paddle_ocr()
             
-        return self.donut_processor, self.donut_model
+        return self.paddle_ocr
 
     # ------------------------------------------------------------------
     # Internal loaders
@@ -92,19 +90,20 @@ class ModelRegistry:
         self.vosk_model = VoskModel(_VOSK_LOCAL_DIR)
         logger.info("[ModelRegistry] Vosk model ready.")
 
-    def _load_donut(self) -> None:
-        from transformers import DonutProcessor, VisionEncoderDecoderModel
+    def _load_paddle_ocr(self) -> None:
+        from paddleocr import PaddleOCR
 
-        logger.info(f"[ModelRegistry] Loading Donut from {_DONUT_LOCAL_DIR} …")
-        self.donut_processor = DonutProcessor.from_pretrained(
-            _DONUT_LOCAL_DIR, local_files_only=True
+        logger.info("[ModelRegistry] Loading PaddleOCR models …")
+        use_gpu = self.device in ["cuda", "mps"]
+        
+        self.paddle_ocr = PaddleOCR(
+            text_detection_model_name="PP-OCRv3_mobile_det",
+            text_detection_model_dir=_PADDLE_DET_DIR,
+            text_recognition_model_name="PP-OCRv3_mobile_rec",
+            text_recognition_model_dir=_PADDLE_REC_DIR,
+            lang="en"
         )
-        self.donut_model = VisionEncoderDecoderModel.from_pretrained(
-            _DONUT_LOCAL_DIR, local_files_only=True
-        )
-        self.donut_model.to(self.device)
-        self.donut_model.eval()
-        logger.info("[ModelRegistry] Donut model ready.")
+        logger.info("[ModelRegistry] PaddleOCR ready.")
 
 
 # ---------------------------------------------------------------------------

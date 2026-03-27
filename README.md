@@ -12,7 +12,7 @@
 | **Version** | 1.0.0 |
 | **Language** | Python 3.10+ |
 | **Framework** | FastAPI + Uvicorn |
-| **AI Models** | `vosk-model-small-es-0.42`, `naver-clova-ix/donut-base-finetuned-docvqa` |
+| **AI Models** | `vosk-model-small-es-0.42`, `PaddlePaddle/PP-OCRv3_mobile` |
 | **UI** | Vanilla HTML / CSS / JS (terminal-style) |
 | **Repository** | [github.com/camroga/ai-provider](https://github.com/camroga/ai-provider) |
 
@@ -27,7 +27,7 @@
 Install Python dependencies:
 
 ```bash
-pip install fastapi uvicorn python-multipart transformers torch pillow vosk ffmpeg-python
+pip install fastapi uvicorn python-multipart torch pillow vosk ffmpeg-python paddlepaddle paddleocr
 ```
 
 Install ffmpeg (macOS):
@@ -52,7 +52,8 @@ This saves both models under `models/` in the project root:
 ```
 models/
 ├── vosk-model-small-es-0.42/
-└── donut-base-finetuned-docvqa/
+├── PP-OCRv3_mobile_det/
+└── PP-OCRv3_mobile_rec/
 ```
 
 > **Note:** Downloading requires an internet connection and will take a few minutes
@@ -93,7 +94,7 @@ all-in-ai-provider/
 │   │   └── model_registry.py               # Infrastructure layer — model loading & DI
 │   └── services/
 │       ├── transcript_service.py           # Domain layer — Vosk inference logic
-│       └── bill_recognition_service.py     # Domain layer — Donut inference logic
+│       └── bill_recognition_service.py     # Domain layer — PaddleOCR inference logic
 ├── models/                                 # Local model cache (gitignored)
 ├── scripts/
 │   └── download_models.py              # One-time model download script
@@ -156,8 +157,8 @@ curl -X POST http://127.0.0.1:8081/api/v1/transcript \
 |---|---|
 | **Endpoint** | `POST /api/v1/bill` |
 | **Accepted input** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.tiff` image (multipart/form-data) |
-| **Model** | `naver-clova-ix/donut-base-finetuned-docvqa` |
-| **Device** | MPS (Apple Silicon) or CPU |
+| **Model** | `PaddlePaddle/PP-OCRv3_mobile` |
+| **Device** | CPU / GPU |
 
 **Request (curl):**
 ```bash
@@ -171,17 +172,16 @@ curl -X POST http://127.0.0.1:8081/api/v1/bill \
   "filename": "invoice.jpg",
   "bill_information": {
     "entities": {
-      "What is the total amount?": "€42.00",
-      "What is the date?": "2024-03-01",
-      "What is the vendor name?": "Acme Corp",
-      "What is the invoice number?": "INV-0042",
-      "What is the tax amount?": "€7.00"
-    }
+      "Total Amount": "42.00",
+      "Date": "2024-03-01",
+      "Vendor": "Acme Corp"
+    },
+    "full_text": "Acme Corp\nDate: 2024-03-01\nTotal: 42.00\n..."
   }
 }
 ```
 
-**How it works:** The image is decoded and passed through the Donut DocVQA model one question at a time. A set of five predefined questions extracts the most relevant invoice fields. Results are returned as a structured dictionary.
+**How it works:** The image is processed through the PaddleOCR pipeline (detection and recognition). A simple heuristic parser then extracts the vendor name, date, and total amount from the recognized text. The full OCR text is also returned for reference.
 
 ---
 

@@ -24,8 +24,11 @@ VOSK_MODEL_NAME = "vosk-model-small-es-0.42"
 VOSK_MODEL_URL = f"https://alphacephei.com/vosk/models/{VOSK_MODEL_NAME}.zip"
 VOSK_LOCAL_DIR = MODELS_DIR / VOSK_MODEL_NAME
 
-DONUT_MODEL_ID = "naver-clova-ix/donut-base-finetuned-docvqa"
-DONUT_LOCAL_DIR = MODELS_DIR / "donut-base-finetuned-docvqa"
+# PaddleOCR models
+PADDLE_DET_ID = "PaddlePaddle/PP-OCRv3_mobile_det"
+PADDLE_REC_ID = "PaddlePaddle/PP-OCRv3_mobile_rec"
+PADDLE_DET_DIR = MODELS_DIR / "PP-OCRv3_mobile_det"
+PADDLE_REC_DIR = MODELS_DIR / "PP-OCRv3_mobile_rec"
 
 
 def download_vosk() -> None:
@@ -51,20 +54,26 @@ def download_vosk() -> None:
     print(f"[vosk] Saved to {VOSK_LOCAL_DIR}")
 
 
-def download_donut() -> None:
+def download_paddle_ocr() -> None:
     from huggingface_hub import snapshot_download
 
-    print(f"[donut] Downloading {DONUT_MODEL_ID} …")
-    # Download directly to disk without loading weights into RAM
+    print(f"[paddle] Downloading detection model: {PADDLE_DET_ID} …")
     snapshot_download(
-        repo_id=DONUT_MODEL_ID,
-        local_dir=DONUT_LOCAL_DIR,
+        repo_id=PADDLE_DET_ID,
+        local_dir=PADDLE_DET_DIR,
         local_dir_use_symlinks=False,
     )
-    print(f"[donut] Saved to {DONUT_LOCAL_DIR}")
+
+    print(f"[paddle] Downloading recognition model: {PADDLE_REC_ID} …")
+    snapshot_download(
+        repo_id=PADDLE_REC_ID,
+        local_dir=PADDLE_REC_DIR,
+        local_dir_use_symlinks=False,
+    )
+    print(f"[paddle] Models saved to {MODELS_DIR}")
 
 
 if __name__ == "__main__":
     download_vosk()
-    download_donut()
+    download_paddle_ocr()
     print("\nAll models downloaded successfully.")

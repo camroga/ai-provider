@@ -23,8 +23,8 @@ async def lifespan(app: FastAPI):
     app.state.transcript_service = TranscriptService(vosk_model=vosk_model)
     
     # Initialize bill recognition as well
-    processor, model = model_registry.get_donut_model()
-    app.state.bill_recognition_service = BillRecognitionService(processor=processor, model=model)
+    paddle_ocr = model_registry.get_paddle_ocr()
+    app.state.bill_recognition_service = BillRecognitionService(ocr=paddle_ocr)
     yield
 
 def create_app() -> FastAPI:
