@@ -177,3 +177,4 @@ models/wav2vec2-large-xlsr-53
 models/whisper-base
 models/whisper-large-v3
 models/whisper-tiny
+models/quantization_multiclass_classification/data
