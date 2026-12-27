@@ -168,6 +168,7 @@ cython_debug/
 .DS_Store
 
 # ML Models (too large for git — use scripts/download_models.py to fetch)
+models/donut-base-finetuned-docvqa
 models/deepghs_paddleocr
 models/hub
 models/PP-OCRv3_mobile_det
