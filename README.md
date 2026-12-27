@@ -1,3 +1,13 @@
+---
+title: AI Provider
+emoji: 🤖
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 7860
+short_description: AI transcription, invoice recognition and defect detection
+---
+
 # all-in-ai-provider
 
 > A local AI services platform exposing audio transcription and bill/invoice recognition via a FastAPI backend and a terminal-style web UI.
