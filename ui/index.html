@@ -7,7 +7,7 @@
     <title>all-in-ai-provider — AI Services Dashboard</title>
     <meta name="description"
         content="Terminal-style AI services dashboard. Audio transcription, bill recognition, and steel surface defect detection powered by AI.">
-    <link rel="stylesheet" href="/styles.css?v=3">
+    <link rel="stylesheet" href="/styles.css?v=6">
 </head>
 
 <body>
@@ -53,6 +53,7 @@
                         <span class="nav-badge">.jpg .png</span>
                     </span>
                 </button>
+
             </nav>
 
             <div class="sidebar-spacer"></div>
@@ -221,8 +222,20 @@
                     <p class="panel-sub">// model: pruned_model_40.pth &middot; faster-rcnn resnet50-fpn &middot; 40% pruned</p>
                 </header>
 
+                <!-- The training notebook is a view of this service, not a separate
+                     sidebar entry: detect = run the served model, notebook = how it
+                     was trained and pruned. -->
+                <div class="service-tabs" role="tablist" aria-label="Defect service views">
+                    <button class="service-tab active" id="d-tab-detect" type="button" role="tab"
+                        aria-selected="true" aria-controls="d-view-detect" tabindex="0">detect</button>
+                    <button class="service-tab" id="d-tab-notebook" type="button" role="tab"
+                        aria-selected="false" aria-controls="d-view-notebook" tabindex="-1">notebook</button>
+                </div>
+
                 <div class="panel-divider">
                     ________________________________________________________________________________</div>
+
+                <div id="d-view-detect" role="tabpanel" aria-labelledby="d-tab-detect">
 
                 <!-- Upload -->
                 <div id="d-upload-section">
@@ -316,12 +329,58 @@
                     <div id="d-defect-content" class="result-content defect-result"></div>
                 </div>
 
+                </div><!-- /#d-view-detect -->
+
+                <!-- ══ NOTEBOOK VIEW (option of the defect service) ══ -->
+                <div id="d-view-notebook" class="hidden" role="tabpanel" aria-labelledby="d-tab-notebook">
+
+                    <p class="panel-sub">// the jupyter notebook behind image.defect_scan: dataset &rarr; faster-rcnn &rarr; pruning &rarr; checkpoint &rarr; api</p>
+                    <p class="panel-sub">// source: models/pruning/defect_detection.ipynb &middot; outputs recorded during the training run</p>
+                    <div class="notebook-actions">
+                        <a class="btn-ascii" id="n-download" href="/api/v1/defect-detection/notebook/download"
+                            download="defect_detection.ipynb">download .ipynb</a>
+                        <span class="notebook-meta" id="n-meta"></span>
+                    </div>
+
+                    <!-- Authoritative numbers for the checkpoint the API serves (models/pruning/pruned_model_40.json);
+                         the cells below are the training notebook and include intermediate validation figures. -->
+                    <div id="n-model" class="notebook-model hidden">
+                        <p class="notebook-model-line" id="n-model-line"></p>
+                        <p class="notebook-model-caption">Cells below are the training log — intermediate validation figures
+                            (e.g. the 10% pruning sweep) are not the served checkpoint.</p>
+                    </div>
+
+                    <div id="n-loading">
+                        <p class="section-label">loading_notebook</p>
+                        <p class="loading-line">$ reading models/pruning/defect_detection.ipynb<span class="caret">_</span></p>
+                        <p class="loading-line">$ rendering markdown cells</p>
+                        <p class="loading-line">$ embedding recorded outputs</p>
+                    </div>
+
+                    <div id="n-error" class="hidden">
+                        <p class="section-label">error</p>
+                        <div class="error-block">
+                            <p class="error-label">exception caught</p>
+                            <p id="n-error-message">The notebook could not be loaded.</p>
+                        </div>
+                        <button class="btn-ascii danger" id="n-btn-retry" type="button">retry</button>
+                    </div>
+
+                    <div id="n-empty" class="hidden">
+                        <p class="section-label">empty</p>
+                        <p class="notebook-empty">This notebook has no renderable cells.</p>
+                    </div>
+
+                    <div id="n-cells" class="notebook-cells hidden"></div>
+
+                </div><!-- /#d-view-notebook -->
+
             </section>
 
         </main>
     </div>
 
-    <script src="/app.js?v=2"></script>
+    <script src="/app.js?v=5"></script>
 </body>
 
 </html>

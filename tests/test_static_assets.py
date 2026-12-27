@@ -112,9 +112,17 @@ def test_defect_panel_links_pinned_sample_images_without_hotlinking():
     expected = {SAMPLES_DIR_URL, DATASET_PAGE_URL} | {
         RAW_BASE + name for name in SAMPLE_FILES
     }
-    assert set(anchors) == expected
+    # The notebook view lives inside the defect panel and links the same-origin
+    # .ipynb download; it is the only other anchor allowed there.
+    notebook_download = "/api/v1/defect-detection/notebook/download"
+    assert set(anchors) == expected | {notebook_download}
 
     for href, tags in anchors.items():
+        if href == notebook_download:
+            for tag in tags:
+                assert "download=" in tag, href
+                assert 'target="_blank"' not in tag, href
+            continue
         for tag in tags:
             assert 'target="_blank"' in tag, href
             rel = re.search(r'rel="([^"]*)"', tag)

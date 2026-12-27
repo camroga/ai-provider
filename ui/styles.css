@@ -586,6 +586,254 @@ section, .service-panel > div {
     white-space: nowrap;
 }
 
+/* ===================== SERVICE VIEW TABS ========= */
+
+/* A service panel can expose more than one view (e.g. defect: detect | notebook).
+   The sidebar keeps one entry per API surface; these tabs switch views inside it. */
+
+.service-tabs {
+    display: flex;
+    gap: 1.25rem;
+    margin-top: 0.9rem;
+    border-bottom: 1px solid var(--divider);
+}
+
+.service-tab {
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    padding: 0.2rem 0 0.45rem;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: color 0.1s ease, border-color 0.1s ease;
+}
+
+.service-tab::before { content: '// '; color: var(--comment); }
+
+.service-tab:hover { color: var(--green); }
+
+.service-tab.active {
+    color: var(--text-bright);
+    border-bottom-color: var(--green);
+}
+
+.service-tab.active::before { color: var(--green); }
+
+/* Keyboard focus ring in the terminal palette (UA default is a blue system
+   ring; these tabs switch a lazily-loaded ~1 MB panel, so focus must be clear). */
+.service-tab:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 1px;
+}
+
+/* ===================== NOTEBOOK VIEW ============= */
+
+a.btn-ascii {
+    text-decoration: none;
+}
+
+.notebook-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.notebook-meta {
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+/* Authoritative served-model strip (payload.model, from pruned_model_40.json) */
+
+.notebook-model {
+    margin: 0 0 1.25rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--divider-mid);
+    border-left: 2px solid var(--green);
+    background-color: var(--bg-panel);
+    overflow-wrap: anywhere;
+}
+
+.notebook-model-line {
+    font-size: 12px;
+    color: var(--text-bright);
+    line-height: 1.8;
+}
+
+.notebook-model-caption {
+    margin-top: 0.35rem;
+    font-size: 11px;
+    color: var(--text-dim);
+}
+
+.notebook-empty {
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+.notebook-cells {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+/* Markdown cells — rendered from the notebook's own text */
+
+.nb-markdown {
+    line-height: 1.7;
+}
+
+.nb-markdown h1,
+.nb-markdown h2,
+.nb-markdown h3,
+.nb-markdown h4,
+.nb-markdown h5,
+.nb-markdown h6 {
+    color: var(--text-bright);
+    font-weight: 500;
+    line-height: 1.35;
+    margin: 0.9rem 0 0.35rem;
+}
+
+.nb-markdown h1:first-child,
+.nb-markdown h2:first-child,
+.nb-markdown h3:first-child,
+.nb-markdown h4:first-child {
+    margin-top: 0;
+}
+
+.nb-markdown h2 { color: var(--green); font-size: 15px; }
+.nb-markdown h3 { color: var(--blue); font-size: 14px; }
+.nb-markdown h4 { color: var(--orange); font-size: 13px; }
+
+.nb-markdown p {
+    margin: 0.4rem 0;
+}
+
+.nb-markdown ul,
+.nb-markdown ol {
+    margin: 0.4rem 0 0.4rem 1.25rem;
+}
+
+.nb-markdown li {
+    margin: 0.15rem 0;
+}
+
+.nb-markdown strong {
+    color: var(--text-bright);
+    font-weight: 500;
+}
+
+.nb-markdown code {
+    background: var(--bg-panel);
+    border: 1px solid var(--divider);
+    padding: 0 0.3rem;
+    color: var(--orange);
+}
+
+.nb-markdown pre {
+    background: var(--bg-panel);
+    border: 1px solid var(--divider);
+    padding: 0.6rem 0.75rem;
+    overflow-x: auto;
+    margin: 0.5rem 0;
+}
+
+.nb-markdown pre code {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--text);
+}
+
+.nb-markdown blockquote {
+    border-left: 2px solid var(--divider-mid);
+    padding-left: 0.75rem;
+    margin: 0.5rem 0;
+    color: var(--text-dim);
+}
+
+.nb-markdown table {
+    border-collapse: collapse;
+    margin: 0.5rem 0;
+}
+
+.nb-markdown th,
+.nb-markdown td {
+    border: 1px solid var(--divider);
+    padding: 0.25rem 0.5rem;
+    text-align: left;
+}
+
+.nb-markdown a {
+    color: var(--blue);
+}
+
+/* Code cells — source + recorded outputs */
+
+.nb-code {
+    border: 1px solid var(--divider);
+    background: var(--bg-panel);
+}
+
+.nb-prompt {
+    font-size: 11px;
+    color: var(--comment);
+    padding: 0.35rem 0.75rem 0;
+}
+
+.nb-source {
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text);
+    padding: 0.35rem 0.75rem 0.6rem;
+    overflow-x: auto;
+    white-space: pre;
+}
+
+.nb-source code {
+    font-family: inherit;
+}
+
+.nb-outputs {
+    border-top: 1px dashed var(--divider);
+    padding: 0.5rem 0.75rem 0.6rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.nb-output {
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-dim);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overflow-x: auto;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.nb-output.nb-error {
+    color: var(--error-col);
+}
+
+.nb-image {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--divider);
+    background: #ffffff;
+}
+
 /* ===================== SCROLLBAR ================ */
 
 ::-webkit-scrollbar            { width: 5px; }
@@ -705,5 +953,30 @@ section, .service-panel > div {
     .service-panel {
         min-height: 0;
         padding: 1.25rem 1.25rem 3rem;
+    }
+
+    /* Touch targets: the terminal-style text buttons render ~17-21px tall at
+       their default padding, below the 44px minimum for a finger. */
+    .btn-ascii {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 0.25rem;
+    }
+
+    .service-tab {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 0.25rem;
+    }
+
+    /* Recorded outputs scroll with the page on phones instead of inside a
+       260px box — a 4,000-char output was ~10 screens of nested scroll. */
+    .nb-output {
+        max-height: none;
+        overflow-y: visible;
     }
 }

@@ -96,6 +96,7 @@ One line each; details in [Services](#services) below.
 - **`audio.transcribe`** (`POST /api/v1/transcript`) — Takes a `.wav` upload or browser-recorded PCM, normalises it with `ffmpeg` to 16 kHz mono 16-bit PCM through pipes, and decodes it with Vosk (`vosk-model-small-es-0.42`, Spanish). Returns `{"filename", "transcript"}`. Nothing is stored.
 - **`image.bill_scan`** (`POST /api/v1/bill`) — Takes a photo of a bill/invoice, opens it as RGB, runs PaddleOCR ONNX detection + recognition (`ch_PP-OCRv4_det` / `ch_PP-OCRv4_rec`) via `imgutils.ocr`, then applies regex heuristics over the recognised lines to pull **Total Amount**, **Date** and **Vendor** (`NIF`/`NIT`). Returns `{entities, full_text}`. This is OCR + heuristics, not a trained extraction model — fields can be `Not found`. Weights load on the first request.
 - **`image.defect_scan`** (`POST /api/v1/defect-detection`) — Takes a steel-surface image, runs a 40 %-pruned torchvision Faster R-CNN (ResNet-50 FPN) fine-tuned on NEU-DET, filters boxes by `DEFECT_SCORE_THRESHOLD`, and returns the top class, confidence and boxes `[xmin, ymin, xmax, ymax]`. CUDA or CPU only (no MPS). `no_defect` means "nothing above threshold", not "clean surface".
+  - *`notebook` tab of the same panel* (`GET /api/v1/defect-detection/notebook`) — Serves a sanitised, render-ready view of the training notebook behind that model (`models/pruning/defect_detection.ipynb`) with recorded outputs embedded (PNG/JPEG figures as data URIs), plus a `model` block with the served checkpoint's held-out metrics from `models/pruning/pruned_model_40.json`. Typed contract (`NotebookResponse`) so `/docs` publishes the JSON shape. `GET /api/v1/defect-detection/notebook/download` returns the original `.ipynb`. Read-only, no model dependency.
 
 ---
 
@@ -113,6 +114,8 @@ The server starts at **http://127.0.0.1:8000**.
 |---|---|
 | `http://127.0.0.1:8000/` | Web UI dashboard |
 | `http://127.0.0.1:8000/api/v1/health` | Health check |
+| `http://127.0.0.1:8000/api/v1/defect-detection/notebook` | Rendered defect training notebook (JSON for the dashboard) |
+| `http://127.0.0.1:8000/api/v1/defect-detection/notebook/download` | Original `defect_detection.ipynb` download |
 | `http://127.0.0.1:8000/docs` | Interactive API docs (Swagger UI) |
 
 ---
@@ -128,9 +131,11 @@ all-in-ai-provider/
 │   ├── get_transcript_from_audio.py         # Presentation layer — audio endpoint
 │   ├── get_bill_information_from_image.py   # Presentation layer — bill endpoint
 │   ├── get_defect_detection_image.py        # Presentation layer — defect endpoint + InferenceGate
+│   ├── get_defect_detection_notebook.py     # Presentation layer — notebook render / download endpoints
 │   ├── infrastructure/
 │   │   ├── model_registry.py                # Infrastructure layer — lazy-loaded models
-│   │   └── defect_detector.py               # Infrastructure layer — Faster R-CNN container / checkpoint loader
+│   │   ├── defect_detector.py               # Infrastructure layer — Faster R-CNN container / checkpoint loader
+│   │   └── notebook_renderer.py             # Infrastructure layer — sanitised .ipynb → UI payload
 │   └── services/
 │       ├── transcript_service.py            # Domain layer — Vosk inference logic
 │       ├── bill_recognition_service.py      # Domain layer — PaddleOCR + regex heuristics
@@ -148,9 +153,9 @@ all-in-ai-provider/
 
 | Layer | Files | Responsibility |
 |---|---|---|
-| **Presentation** | `get_transcript_from_audio.py`, `get_bill_information_from_image.py`, `get_defect_detection_image.py` | HTTP routing, input validation, dependency injection, upload admission control |
+| **Presentation** | `get_transcript_from_audio.py`, `get_bill_information_from_image.py`, `get_defect_detection_image.py`, `get_defect_detection_notebook.py` | HTTP routing, input validation, dependency injection, upload admission control |
 | **Domain / Services** | `services/transcript_service.py`, `services/bill_recognition_service.py`, `services/defect_detection_service.py` | Pure inference logic |
-| **Infrastructure** | `infrastructure/model_registry.py`, `infrastructure/defect_detector.py` | Lazy-loading models from disk; device resolution; checkpoint loader |
+| **Infrastructure** | `infrastructure/model_registry.py`, `infrastructure/defect_detector.py`, `infrastructure/notebook_renderer.py` | Lazy-loading models from disk; device resolution; checkpoint loader; notebook → sanitised payload |
 | **Application** | `main.py` | App factory, lifespan events, router registration, body-size middleware, static file mounting |
 | **UI** | `ui/` | Static frontend served directly by FastAPI |
 
@@ -310,6 +315,24 @@ All six were run through the shipped checkpoint (threshold 0.5, CPU, ~0.75–0.9
 If the detector failed to load, `status` stays `200`/`healthy` but `defect_detection` becomes `{"status": "unavailable", "reason": "<one-line cause>"}` (repo-relative paths, no traceback), which explains the `503` returned by the defect route without reading the server log.
 
 **Development:** `pip install -r requirements-dev.txt` (adds `pytest` + `httpx`; `torch==2.13.0` / `torchvision==0.28.0` are pinned because the detector reloads torchvision's Faster R-CNN graph `strict=True` against the 295-key checkpoint), then `pytest tests -q`.
+
+#### Notebook tab — `GET /api/v1/defect-detection/notebook`
+
+The `notebook` tab of the `image.defect_scan` panel shows the notebook behind the served model — `models/pruning/defect_detection.ipynb` (dataset → Faster R-CNN → pruning → `pruned_model_40.pth` → API) rendered with the outputs recorded during the training run. It is a view of the defect service, not a separate service in the sidebar menu.
+
+| Property | Value |
+|---|---|
+| **Rendered endpoint** | `GET /api/v1/defect-detection/notebook` — JSON payload for the dashboard (`Cache-Control: no-store`) |
+| **Download endpoint** | `GET /api/v1/defect-detection/notebook/download` — the original `.ipynb` (`application/x-ipynb+json`, `Content-Disposition: attachment`) |
+| **Source** | `models/pruning/defect_detection.ipynb` — fixed path, no user input reaches the filesystem |
+| **Rendering** | Markdown cells via Python-Markdown (`api/infrastructure/notebook_renderer.py`) through a tag allow-list sanitizer: raw HTML is dropped, links keep only http/https/mailto hrefs or relative paths (protocol-relative `//host` links lose their href; hrefs are stripped and rejected if any control character remains); code cells keep source + outputs; `image/png` / `image/jpeg` outputs are embedded as data URIs after base64 validation; SVG, HTML and widget outputs are dropped |
+| **Caps** | Notebook 8 MB, 400 cells, 12 outputs per cell, 4000 chars per text output |
+| **Errors** | `503` when the notebook is missing, unreadable or oversized, or when the `model` sidecar (`models/pruning/pruned_model_40.json`) is missing or invalid (`detail` names the reason); `404` on download when missing. Independent of the detector lifespan, so the notebook stays readable when `POST /api/v1/defect-detection` returns `503` |
+| **Payload** | `{filename, format, language, model, summary, cells[]}` — `model` = `{artifact, pruning:{ratio, sparse_storage}, test_metrics:{dataset, split, shipped_pruned:{map, map_50, map_75}, baseline_best_model:{map, map_50}}}`; an empty `cells` list renders the panel's empty state |
+
+The notebook is **a view of the defect service, not a sidebar entry**: open `image.defect_scan` and switch the service tab between `detect` (run the served model) and `notebook` (how it was trained and pruned). The notebook view is lazy-loaded on first open (~1 MB of cells + figures) and keeps its rendered cells when you switch back and forth. `markdown` (Python-Markdown) is the only dependency this feature adds.
+
+Above the cells the panel shows a **served model** strip built from the payload's `model` block — the same numbers as the Detector numbers paragraph above: `pruned_model_40.pth`, 40 % unstructured pruning (`sparse_storage: false`, no size/latency gain), NEU-DET reserved test split, **mAP 0.3597 · mAP@50 0.7359** (baseline 0.3682) — with a caption stating that the cells below are the training log and intermediate validation figures (such as cell 76's 0.4014 at 10 % pruning) are not the served checkpoint. The `model` block is read from `models/pruning/pruned_model_40.json` at request time, so the header cannot be edited out of sync with the notebook; if the sidecar is missing or invalid the route returns `503` (the panel shows its error state + retry) rather than rendering the notebook with no authoritative numbers. The endpoint's `response_model` is `NotebookResponse` (`api/infrastructure/notebook_renderer.py`), which documents the JSON shape in `/docs` and rejects a payload that drifts from it. The panel aborts the notebook fetch after 15 s and lands in the error state instead of a stuck loading screen.
 
 ---
 
