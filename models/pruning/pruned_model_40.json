@@ -60,12 +60,21 @@
     "sparse_storage": false,
     "runtime_impact": "none — zeros are stored densely and run through dense kernels; size, RSS and latency match best_model.pth"
   },
-  "validation": {
+  "test_metrics": {
     "dataset": "NEU-DET (steel surface defects, 6 classes)",
-    "test_map": 0.3682,
-    "test_map_50": 0.7308,
-    "test_map_75": 0.3295,
-    "source": "notebook test evaluation on best_model.pth prior to pruning"
+    "split": "reserved test split (15% of NEU-DET, never used for model selection)",
+    "shipped_pruned": {
+      "map": 0.3597,
+      "map_50": 0.7359,
+      "map_75": 0.3181,
+      "source": "defect_detection.ipynb cell 89: validate_one_epoch(final_pruned_model, test_loader)"
+    },
+    "baseline_best_model": {
+      "map": 0.3682,
+      "map_50": 0.7308,
+      "map_75": 0.3295,
+      "source": "defect_detection.ipynb cell 66: best_model.pth evaluated on the test split before pruning"
+    }
   },
   "environment": {
     "torch": "2.13.0",

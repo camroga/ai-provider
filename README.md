@@ -10,7 +10,7 @@ short_description: AI transcription, invoice recognition and defect detection
 
 # all-in-ai-provider
 
-> A local AI services platform exposing audio transcription and bill/invoice recognition via a FastAPI backend and a terminal-style web UI.
+> A local AI services platform exposing audio transcription, bill/invoice recognition and steel-surface defect detection via a FastAPI backend and a terminal-style web UI.
 
 ---
 
@@ -22,7 +22,7 @@ short_description: AI transcription, invoice recognition and defect detection
 | **Version** | 1.0.0 |
 | **Language** | Python 3.10+ |
 | **Framework** | FastAPI + Uvicorn |
-| **AI Models** | `vosk-model-small-es-0.42`, `deepghs/paddleocr` (ONNX) |
+| **AI Models** | `vosk-model-small-es-0.42`, `deepghs/paddleocr` (ONNX), pruned Faster R-CNN (ResNet-50 FPN) on NEU-DET |
 | **UI** | Vanilla HTML / CSS / JS (terminal-style) |
 | **Repository** | [github.com/camroga/ai-provider](https://github.com/camroga/ai-provider) |
 
@@ -31,7 +31,7 @@ short_description: AI transcription, invoice recognition and defect detection
 ## Requirements
 
 - Python 3.10+
-- [PyTorch](https://pytorch.org/) (with optional MPS support on Apple Silicon)
+- [PyTorch](https://pytorch.org/) (the defect detector runs on CUDA when available, otherwise CPU — MPS is not used)
 - `ffmpeg` (required for audio decoding)
 
 Install Python dependencies:
@@ -44,24 +44,58 @@ pip install fastapi uvicorn python-multipart torch pillow vosk ffmpeg-python dgh
 
 ## Download Models
 
-Before running the server for the first time, download and cache both AI models locally.
-This only needs to be done **once per environment**:
+The API serves three models; the setup script downloads **two of the three**. Before running the server for the first time:
 
 ```bash
-python scripts/download_models.py
+pip install -r requirements.txt        # transformers/accelerate pull in huggingface_hub for the snapshot download
+python scripts/download_models.py      # Vosk + PaddleOCR snapshot
+git lfs pull models/pruning/pruned_model_40.pth   # detector — shipped via git-lfs, not downloaded by the script
 ```
 
-This saves both models under `models/` in the project root:
+This only needs to be done **once per environment**. After both steps `models/` looks like:
 
 ```
 models/
-├── vosk-model-small-es-0.42/
-└── deepghs_paddleocr/
+├── vosk-model-small-es-0.42/                 # unzipped from alphacephei (gitignored)
+├── hub/models--deepghs--paddleocr/…          # HF cache written by download_models.py; only
+│                                             # det/ch_PP-OCRv4_det and rec/ch_PP-OCRv4_rec are loaded
+├── xet/                                      # HF transfer cache
+└── pruning/pruned_model_40.pth               # git-lfs (158 MB, sha256 3e8fbaf2…95467e)
 ```
 
-> **Note:** Downloading requires an internet connection and will take a few minutes
-> depending on your bandwidth. The server loads models from this local
-> directory at startup — no network calls are made at runtime.
+The detector checkpoint is tracked in-repo with LFS, so `git lfs pull` is all it needs; `GET /api/v1/health` reports `pruned_model_40.pth is a git-lfs pointer, run git lfs pull` if it was skipped.
+
+> **Offline note.** `api/main.py` sets `HF_HOME` to `models/` at import, before `imgutils` is imported, so `uvicorn api.main:app` makes no runtime network calls. That guarantee is scoped to the `api.main` entrypoint — a script or test that touches OCR without importing `api.main` first resolves the HF cache at `~/.cache/huggingface` and reaches the network. Vosk and the detector load in the lifespan; OCR weights load lazily on the first `/api/v1/bill` request.
+
+---
+
+## Model References
+
+Every model the API serves, with its upstream source:
+
+| Service | Local artifact | Upstream / reference | License |
+|---|---|---|---|
+| Audio transcription | `models/vosk-model-small-es-0.42` (gitignored) | [Vosk model list](https://alphacephei.com/vosk/models) · [direct download](https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip) · [vosk-api](https://github.com/alphacep/vosk-api) | Apache 2.0 (per model list) |
+| Bill / invoice OCR | `models/hub/models--deepghs--paddleocr/…` (HF cache, gitignored; snapshot revision as of this writing `e7bd63d9…` — the script does not pin it). Only `det/ch_PP-OCRv4_det` + `rec/ch_PP-OCRv4_rec` are loaded | [deepghs/paddleocr](https://huggingface.co/deepghs/paddleocr) · [PaddleOCR upstream](https://github.com/PaddlePaddle/PaddleOCR) · [imgutils OCR docs](https://dghs-imgutils.deepghs.org/main/api_doc/ocr/index.html) | Apache-2.0 (PaddleOCR); HF mirror under [RDLicense](https://huggingface.co/spaces/deepghs/RDLicence), which defers to the original license |
+| Steel surface defects | `models/pruning/pruned_model_40.pth` (tracked, git-lfs) | [torchvision 0.28 Faster R-CNN ResNet-50 FPN](https://pytorch.org/vision/0.28/models/generated/torchvision.models.detection.fasterrcnn_resnet50_fpn.html) · dataset: [NEU-DET (Song & Yan)](https://faculty.neu.edu.cn/songkc/en/zdylm/263265/) · paper: [10.1016/j.apsusc.2013.09.002](https://doi.org/10.1016/j.apsusc.2013.09.002) · [public mirror](https://github.com/Marfbin/NEU-DET-with-yolov8/tree/main/data/NEU-DET/test/images) · provenance in-repo: [`defect_detection.ipynb`](models/pruning/defect_detection.ipynb), [`pruned_model_40.json`](models/pruning/pruned_model_40.json) | code & COCO-initialised weights BSD-3-Clause (pytorch/vision); checkpoint fine-tuned on NEU-DET, whose terms are unresolved (see Terms of Use) |
+
+**Detector numbers** (from `models/pruning/pruned_model_40.json`, NEU-DET reserved test split — 15 %, never used for model selection): the shipped pruned checkpoint scores **mAP 0.3597 / mAP@50 0.7359 / mAP@75 0.3181** (notebook cell 89), i.e. ~97.7 % of the 0.3682 mAP pre-pruning baseline (0.3682 / 0.7308 / 0.3295, cell 66). Pruning is unstructured and stored densely (`sparse_storage: false`), so there is **no size, memory or latency gain** — the "40 % pruned" label is about parameter sparsity, not runtime speed.
+
+> Other folders under `models/` (`whisper-*`, `wav2vec2-large-xlsr-53`,
+> `donut-base-finetuned-docvqa`, `PP-OCRv3_mobile_*`, `logistic_regression`,
+> `quantization_multiclass_classification`, `analise_metrics`, and the stale
+> `deepghs_paddleocr/` duplicate) are notebook / experiment artifacts and are
+> **not** loaded by the API.
+
+---
+
+## What Each Service Does
+
+One line each; details in [Services](#services) below.
+
+- **`audio.transcribe`** (`POST /api/v1/transcript`) — Takes a `.wav` upload or browser-recorded PCM, normalises it with `ffmpeg` to 16 kHz mono 16-bit PCM through pipes, and decodes it with Vosk (`vosk-model-small-es-0.42`, Spanish). Returns `{"filename", "transcript"}`. Nothing is stored.
+- **`image.bill_scan`** (`POST /api/v1/bill`) — Takes a photo of a bill/invoice, opens it as RGB, runs PaddleOCR ONNX detection + recognition (`ch_PP-OCRv4_det` / `ch_PP-OCRv4_rec`) via `imgutils.ocr`, then applies regex heuristics over the recognised lines to pull **Total Amount**, **Date** and **Vendor** (`NIF`/`NIT`). Returns `{entities, full_text}`. This is OCR + heuristics, not a trained extraction model — fields can be `Not found`. Weights load on the first request.
+- **`image.defect_scan`** (`POST /api/v1/defect-detection`) — Takes a steel-surface image, runs a 40 %-pruned torchvision Faster R-CNN (ResNet-50 FPN) fine-tuned on NEU-DET, filters boxes by `DEFECT_SCORE_THRESHOLD`, and returns the top class, confidence and boxes `[xmin, ymin, xmax, ymax]`. CUDA or CPU only (no MPS). `no_defect` means "nothing above threshold", not "clean surface".
 
 ---
 
@@ -90,19 +124,22 @@ The project follows a **layered architecture** with a clear separation of concer
 ```
 all-in-ai-provider/
 ├── api/
-│   ├── main.py                             # App factory & Lifespan management
-│   ├── get_transcript_from_audio.py        # Presentation layer — audio endpoint
-│   ├── get_bill_information_from_image.py  # Presentation layer — bill endpoint
+│   ├── main.py                              # App factory, lifespan, body-limit middleware, /health
+│   ├── get_transcript_from_audio.py         # Presentation layer — audio endpoint
+│   ├── get_bill_information_from_image.py   # Presentation layer — bill endpoint
+│   ├── get_defect_detection_image.py        # Presentation layer — defect endpoint + InferenceGate
 │   ├── infrastructure/
-│   │   └── model_registry.py               # Infrastructure layer — Lazy-loaded models
+│   │   ├── model_registry.py                # Infrastructure layer — lazy-loaded models
+│   │   └── defect_detector.py               # Infrastructure layer — Faster R-CNN container / checkpoint loader
 │   └── services/
-│       ├── transcript_service.py           # Domain layer — Vosk inference logic
-│       └── bill_recognition_service.py     # Domain layer — PaddleOCR inference logic
-├── models/                                 # Local model cache (gitignored)
+│       ├── transcript_service.py            # Domain layer — Vosk inference logic
+│       ├── bill_recognition_service.py      # Domain layer — PaddleOCR + regex heuristics
+│       └── defect_detection_service.py      # Domain layer — Faster R-CNN inference logic
+├── models/                                  # Local model cache (vosk/OCR gitignored; detector via git-lfs)
 ├── scripts/
-│   └── download_models.py              # One-time model download script
+│   └── download_models.py                   # One-time download of Vosk + PaddleOCR snapshot
 └── ui/
-    ├── index.html                          # Terminal-style single-page app
+    ├── index.html                           # Terminal-style single-page app
     ├── styles.css
     └── app.js
 ```
@@ -111,17 +148,18 @@ all-in-ai-provider/
 
 | Layer | Files | Responsibility |
 |---|---|---|
-| **Presentation** | `get_transcript_from_audio.py`, `get_bill_information_from_image.py` | HTTP routing, input validation, dependency injection |
-| **Domain / Services** | `services/transcript_service.py`, `services/bill_recognition_service.py` | Pure inference logic |
-| **Infrastructure** | `infrastructure/model_registry.py` | Lazy-loading models from disk; device resolution |
-| **Application** | `main.py` | App factory, lifespan events, router registration, static file mounting |
+| **Presentation** | `get_transcript_from_audio.py`, `get_bill_information_from_image.py`, `get_defect_detection_image.py` | HTTP routing, input validation, dependency injection, upload admission control |
+| **Domain / Services** | `services/transcript_service.py`, `services/bill_recognition_service.py`, `services/defect_detection_service.py` | Pure inference logic |
+| **Infrastructure** | `infrastructure/model_registry.py`, `infrastructure/defect_detector.py` | Lazy-loading models from disk; device resolution; checkpoint loader |
+| **Application** | `main.py` | App factory, lifespan events, router registration, body-size middleware, static file mounting |
 | **UI** | `ui/` | Static frontend served directly by FastAPI |
 
 ### Key Design Patterns
 
 - **Dependency Injection** — Routers receive service instances via FastAPI's `Depends`, making the system modular and testable.
-- **Lazy Loading** — `ModelRegistry` (singleton) loads models on demand during initial service instantiation, minimizing memory footprint until needed.
-- **Lifespan Management** — `api/main.py` uses the `lifespan` async context manager to initialize shared services (Transcript, Bill Recognition) when the server starts.
+- **Lazy Loading** — `ModelRegistry` (singleton) loads models on demand: Vosk and the detector are built during lifespan startup, the OCR `imgutils.ocr` function itself is bound lazily and its ONNX weights are fetched from the local HF cache on the first `/api/v1/bill` request.
+- **Lifespan Management** — `api/main.py` uses the `lifespan` async context manager to initialise the shared services; a detector load failure is recorded and surfaced via `/api/v1/health` (`503` on the route) instead of aborting startup.
+- **Admission control** — `InferenceGate` bounds concurrent defect-detector forward passes on the event loop and fails fast with `503` + `Retry-After` rather than starving `/api/v1/health`.
 
 ---
 
@@ -133,7 +171,7 @@ all-in-ai-provider/
 |---|---|
 | **Endpoint** | `POST /api/v1/transcript` |
 | **Accepted input** | `.wav` audio file (multipart/form-data) or **live recording** |
-| **Model** | `vosk-model-small-es-0.42` |
+| **Model** | [`vosk-model-small-es-0.42`](https://alphacephei.com/vosk/models/vosk-model-small-es-0.42.zip) ([Vosk](https://alphacephei.com/vosk/models), [vosk-api](https://github.com/alphacep/vosk-api)) |
 | **Device** | CPU (Vosk optimized) |
 
 **Request (curl):**
@@ -161,8 +199,11 @@ curl -X POST http://127.0.0.1:8000/api/v1/transcript \
 |---|---|
 | **Endpoint** | `POST /api/v1/bill` |
 | **Accepted input** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.tiff` (image/multipart) |
-| **Model** | `deepghs/paddleocr` (ONNX) |
+| **Model** | [`deepghs/paddleocr`](https://huggingface.co/deepghs/paddleocr) — `ch_PP-OCRv4_det` + `ch_PP-OCRv4_rec` (ONNX via [`imgutils.ocr`](https://dghs-imgutils.deepghs.org/main/api_doc/ocr/index.html); upstream [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)) |
 | **Device** | CPU (ONNX optimized) |
+| **Weight load** | Lazy — the ONNX weights are loaded from the local HF cache on the first request (not in the lifespan) |
+
+**How it works:** The image is opened as RGB and passed to `imgutils.ocr()` (`ocr(image)`), which runs the PaddleOCR ONNX detection model to find text lines and the recognition model to read them, returning `(bbox, text, confidence)` tuples. All recognised lines are joined into `full_text`; regex heuristics then extract `Total Amount` (a decimal amount after the word "Total"), `Date` (`dd/mm/yy`, `dd/mm/yyyy` or `yyyy-mm-dd`) and `Vendor` (the token after `NIF`/`NIT`). Anything not matched is returned as `"Not found"` — this is heuristics on OCR text, not a trained field-extraction model.
 
 **Request (curl):**
 ```bash
@@ -196,7 +237,8 @@ The dashboard panel is titled **Steel Surface Defect Detection**; the sidebar en
 | **Endpoint** | `POST /api/v1/defect-detection` |
 | **Accepted input** | `.jpg`, `.jpeg`, `.png`, `.webp`, `.bmp`, `.tiff`, `.tif` (image/multipart) |
 | **Domain** | Hot-rolled steel strip surfaces — **NEU-DET** (Song & Yan, Northeastern University), 200 × 200 images, 6 classes: `crazing`, `inclusion`, `patches`, `pitted_surface`, `rolled-in_scale`, `scratches`. Images of other materials (tile, PCB, paper) are out of domain and their labels mean nothing here |
-| **Model** | `models/pruning/pruned_model_40.pth` — Faster R-CNN (ResNet-50 FPN), 40% pruned |
+| **Model** | `models/pruning/pruned_model_40.pth` — [Faster R-CNN (ResNet-50 FPN), torchvision 0.28](https://pytorch.org/vision/0.28/models/generated/torchvision.models.detection.fasterrcnn_resnet50_fpn.html), 40% unstructured pruning (`sparse_storage: false`). Provenance: [`defect_detection.ipynb`](models/pruning/defect_detection.ipynb), [`pruned_model_40.json`](models/pruning/pruned_model_40.json) |
+| **Test metrics** | Shipped pruned checkpoint on the reserved 15% NEU-DET test split: **mAP 0.3597 / mAP@50 0.7359 / mAP@75 0.3181** (baseline `best_model.pth`: 0.3682 / 0.7308 / 0.3295) |
 | **Device** | CUDA when available, otherwise CPU (MPS is not supported by `torchvision::nms`) |
 | **Score threshold** | `DEFECT_SCORE_THRESHOLD` env var (default `0.5`); reported back as `detection_threshold` |
 | **Limits** | 10 MB upload, 4096 × 4096 px; oversize returns `413`. App-wide `MAX_REQUEST_BODY_BYTES` (default 11 MB = 10 MB file + multipart overhead) is enforced by `RequestBodyLimitMiddleware` before multipart parsing, covering every route (including bill/transcript) for both declared `Content-Length` and chunked uploads |
@@ -275,7 +317,8 @@ If the detector failed to load, `status` stays `200`/`healthy` but `defect_detec
 
 This project is intended for **personal, educational, and research use only**.
 
-- The AI models used (`vosk-model-small-es-0.42`, `deepghs/paddleocr`) are subject to their respective licenses. Vosk models are generally Apache 2.0. Review those licenses before any commercial deployment.
+- The AI models used are subject to their respective licenses: `vosk-model-small-es-0.42` is Apache 2.0; the `deepghs/paddleocr` ONNX mirror is distributed under RDLicense, which defers to PaddleOCR's own Apache-2.0 license. Review them before any commercial deployment.
+- The defect detector's **code and COCO-initialised weights** come from `pytorch/vision` (BSD-3-Clause). The fine-tuned checkpoint (`pruned_model_40.pth`) derives from **NEU-DET** (Kechen Song & Yunhui Yan, Northeastern University), whose terms are unresolved — treat redistribution of the checkpoint the same way as redistribution of the dataset.
 - The defect detector's training and sample data is **NEU-DET** (Kechen Song & Yunhui Yan, Northeastern University). The sample links point at the public mirror `Marfbin/NEU-DET-with-yolov8`, which declares AGPL-3.0 for the repository and states no separate dataset license; the canonical NEU page states no terms of use. The images are **linked, not bundled** into this repo — clear the dataset's terms before any commercial deployment or before vendoring any of them into app assets.
 - Do **not** upload sensitive, private, or personally identifiable information (PII) to any publicly hosted instance of this service.
 - The authors provide no warranty of accuracy for transcription, bill recognition, or defect detection results. Always verify critical financial data independently.
