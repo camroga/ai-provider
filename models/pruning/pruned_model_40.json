@@ -1,0 +1,75 @@
+{
+  "artifact": "pruned_model_40.pth",
+  "notes": "Metadata sidecar for pruned_model_40.pth. `strict=True` loading only validates tensor names/shapes, not what the label ids mean, so this file pins the class contract the checkpoint was trained with. Update it together with the model if the notebook re-exports with a different class list or ratio.",
+  "checkpoint": {
+    "format": "pytorch_state_dict",
+    "saved_from": "models/pruning/defect_detection.ipynb (cell: torch.save(final_pruned_model.state_dict(), ...))",
+    "derived_from": "models/pruning/best_model.pth (best validation mAP epoch, loaded before pruning)",
+    "tensors": 295,
+    "key_prefix": "model.",
+    "pruning_reparameterization_removed": true,
+    "size_bytes": 165831321,
+    "sha256": "3e8fbaf2331510afdbd88c4742765759be8049512d782b24d65d37ac9c95467e",
+    "git_lfs": true
+  },
+  "architecture": {
+    "factory": "torchvision.models.detection.fasterrcnn_resnet50_fpn",
+    "backbone": "resnet50_fpn",
+    "box_predictor": "FastRCNNPredictor",
+    "num_classes": 7,
+    "init_weights": "FasterRCNN_ResNet50_FPN_Weights.DEFAULT (COCO), fine-tuned on NEU-DET",
+    "container_code": "api/infrastructure/defect_detector.py::DefectDetector.from_checkpoint (weights=None, weights_backbone=None; every tensor comes from the checkpoint)"
+  },
+  "class_contract": {
+    "num_classes": 7,
+    "background_id": 0,
+    "class_order": [
+      "crazing",
+      "inclusion",
+      "patches",
+      "pitted_surface",
+      "rolled-in_scale",
+      "scratches"
+    ],
+    "id_to_class": {
+      "0": "background",
+      "1": "crazing",
+      "2": "inclusion",
+      "3": "patches",
+      "4": "pitted_surface",
+      "5": "rolled-in_scale",
+      "6": "scratches"
+    },
+    "derivation": "sorted(class_counts.keys()) over NEU-DET train annotations, ids starting at 1 (notebook cell: class_to_id = {name: idx + 1 ...})"
+  },
+  "preprocessing": {
+    "color_mode": "RGB",
+    "to_tensor_only": true,
+    "normalization": "none in service; Faster R-CNN GeneralizedRCNNTransform applies ImageNet mean/std internally",
+    "internal_min_size": 800
+  },
+  "pruning": {
+    "method": "torch.nn.utils.prune.global_unstructured",
+    "pruning_method": "prune.L1Unstructured",
+    "ratio": 0.40,
+    "scope": "weight of every nn.Conv2d and nn.Linear module (68 tensors), global magnitude pruning, biases/BN untouched",
+    "prune_remove_applied": true,
+    "measured_conv_linear_weight_sparsity": 0.4000,
+    "measured_conv_linear_weight_elements": 41320384,
+    "per_layer_sparsity_range": [0.014, 0.636],
+    "sparse_storage": false,
+    "runtime_impact": "none — zeros are stored densely and run through dense kernels; size, RSS and latency match best_model.pth"
+  },
+  "validation": {
+    "dataset": "NEU-DET (steel surface defects, 6 classes)",
+    "test_map": 0.3682,
+    "test_map_50": 0.7308,
+    "test_map_75": 0.3295,
+    "source": "notebook test evaluation on best_model.pth prior to pruning"
+  },
+  "environment": {
+    "torch": "2.13.0",
+    "torchvision": "0.28.0",
+    "device_in_production": "cpu"
+  }
+}
