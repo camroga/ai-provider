@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Test dependencies (pytest + httpx for fastapi.testclient)
+pytest
+httpx

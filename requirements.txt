@@ -6,10 +6,14 @@ uvicorn[standard]
 python-multipart
 
 # AI / ML
-torch
+# Pinned: the defect detector rebuilds torchvision's Faster R-CNN graph and
+# loads pruned_model_40.pth with strict=True (295 keys); an unpinned
+# torch/torchvision bump can rename or reshape keys and turn the defect panel
+# into a silent startup 503.
+torch==2.13.0
+torchvision==0.28.0
 transformers
 Pillow
-torchaudio
 librosa
 soundfile
 numpy
