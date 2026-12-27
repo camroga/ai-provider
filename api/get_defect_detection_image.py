@@ -4,6 +4,7 @@ Presentation layer — Defect Detection router.
 
 import asyncio
 import logging
+import math
 import os
 import time
 from typing import Annotated, Protocol
@@ -68,7 +69,10 @@ class InferenceGate:
             value = float(raw)
         except ValueError:
             value = 0.0
-        if value <= 0:
+        # ``float()`` accepts "nan", "inf" and "1e999"; a non-finite wait turns
+        # asyncio.wait_for() into an unbounded wait, which is the pile-up this
+        # gate exists to prevent.
+        if not math.isfinite(value) or value <= 0:
             logger.warning(
                 "Ignoring invalid %s=%r; using %.1f seconds",
                 INFERENCE_MAX_WAIT_SECONDS_ENV,
