@@ -7,8 +7,9 @@ The OCR model is injected at construction time from the ModelRegistry.
 
 import io
 import logging
-from typing import Any
+import re
 
+from typing import Any
 from PIL import Image
 
 logger = logging.getLogger(__name__)
@@ -64,7 +65,6 @@ class BillRecognitionService:
 
     def _extract_entities(self, text: str) -> dict:
         """Simple heuristic extraction from OCR text."""
-        import re
         
         results = {
             "Total Amount": "Not found",
