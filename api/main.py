@@ -9,7 +9,11 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from api.get_bill_information_from_image import router as bill_router
-from api.get_defect_detection_image import router as defect_router
+from api.get_defect_detection_image import (
+    GATE_STATE_ATTR as DEFECT_GATE_STATE_ATTR,
+    InferenceGate,
+    router as defect_router,
+)
 from api.get_transcript_from_audio import router as transcript_router
 from api.infrastructure.model_registry import model_registry
 from api.services.bill_recognition_service import BillRecognitionService
@@ -237,6 +241,13 @@ def create_app() -> FastAPI:
         response = await call_next(request)
         logger.info(f"{request.method} {request.url.path} -> {response.status_code}")
         return response
+
+    # Admission control for the defect detector: acquired on the event loop
+    # before inference is offloaded, so a burst queues behind the bounded wait
+    # (503 + Retry-After) instead of starving /health's threadpool tokens.
+    # Built per app, not at import time — an asyncio.Semaphore that has blocked
+    # is bound to the loop it blocked on.
+    setattr(app.state, DEFECT_GATE_STATE_ATTR, InferenceGate.from_env())
 
     # Routers
     app.include_router(transcript_router, prefix="/api/v1")

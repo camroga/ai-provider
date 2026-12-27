@@ -1,3 +1,13 @@
+---
+title: AI Provider
+emoji: 🤖
+colorFrom: blue
+colorTo: purple
+sdk: docker
+app_port: 7860
+short_description: AI transcription, invoice recognition and defect detection
+---
+
 # all-in-ai-provider
 
 > A local AI services platform exposing audio transcription and bill/invoice recognition via a FastAPI backend and a terminal-style web UI.
@@ -218,7 +228,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/defect-detection \
 }
 ```
 
-`defect_type` is the highest-confidence class among `crazing`, `inclusion`, `patches`, `pitted_surface`, `rolled-in_scale`, `scratches`, or `no_defect` when nothing passes the active confidence threshold (`DEFECT_SCORE_THRESHOLD`, default `0.5`, echoed as `detection_threshold`). `box` coordinates are `[xmin, ymin, xmax, ymax]` in image pixels of the EXIF-transposed image (the same orientation a browser renders), so overlays scale by `naturalWidth` / `naturalHeight` directly. Errors: `400` unsupported extension or undecodable image, `413` upload over 10 MB or image over 4096 × 4096 px, `503` detector not loaded, `500` unexpected.
+`defect_type` is the highest-confidence class among `crazing`, `inclusion`, `patches`, `pitted_surface`, `rolled-in_scale`, `scratches`, or `no_defect` when nothing passes the active confidence threshold (`DEFECT_SCORE_THRESHOLD`, default `0.5`, echoed as `detection_threshold`). `box` coordinates are `[xmin, ymin, xmax, ymax]` in image pixels of the EXIF-transposed image (the same orientation a browser renders), so overlays scale by `naturalWidth` / `naturalHeight` directly. Errors: `400` unsupported extension or undecodable image, `413` upload over 10 MB or image over 4096 × 4096 px, `503` detector not loaded, `503` + `Retry-After: 1` when the detector is busy (no inference slot freed within `DEFECT_INFERENCE_MAX_WAIT_SECONDS`, default `5` s), `500` unexpected. Only one inference runs at a time; requests waiting for the slot hold no worker thread, so a burst cannot stall `/api/v1/health`.
 
 **How it works:** The `image.defect_scan` dashboard panel sends the uploaded image as raw bytes (no client-side resize or normalization) to the endpoint and displays the headline defect class and confidence, any additional classes detected, and the full list of boxes. The active confidence threshold is shown when the API returns `detection_threshold`. Because the detector has never been trained on defect-free surfaces, `no_defect` is rendered as "no region scored above threshold" with a caveat — it is **not** a clean-surface verdict.
 
