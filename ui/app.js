@@ -1,6 +1,6 @@
 // ============================================================
 //  ALL-IN-AI PROVIDER — Dashboard Edition
-//  Services: Audio Transcription + Bill Recognition
+//  Services: Audio Transcription + Bill Recognition + Surface Defect Detection
 // ============================================================
 
 // ─── Sidebar Router ──────────────────────────────────────────
@@ -61,6 +61,26 @@ class BillAPI {
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
             throw new Error(err.detail || `server returned ${res.status}`);
+        }
+        return res.json();
+    }
+}
+
+// ─── Defect Detection API ────────────────────────────────────
+class DefectAPI {
+    constructor(baseUrl = '/api/v1') { this.baseUrl = baseUrl; }
+
+    async uploadImage(file) {
+        const fd = new FormData();
+        fd.append('image', file);
+        const res = await fetch(`${this.baseUrl}/defect-detection`, { method: 'POST', body: fd });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            const detail = err.detail;
+            const message = typeof detail === 'string'
+                ? detail
+                : (detail != null ? JSON.stringify(detail) : `server returned ${res.status}`);
+            throw new Error(message);
         }
         return res.json();
     }
@@ -453,6 +473,133 @@ class BillPanelManager extends BasePanelManager {
     }
 }
 
+// ─── Defect Panel Manager ────────────────────────────────────
+const DEFECT_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tiff', '.tif'];
+
+class DefectPanelManager extends BasePanelManager {
+    constructor() {
+        super('d');
+        this.api = new DefectAPI();
+        this.btnCopy = this._el('btn-copy');
+        this.defectContent = this._el('defect-content');
+        this.fileInfo = this._el('file-info');
+        this.thresholdMeta = this._el('threshold-meta');
+        this.thresholdInfo = this._el('threshold-info');
+        this._defectData = null;
+        this._bindBase();
+        this.btnCopy.addEventListener('click', () => this._copy());
+    }
+
+    _onFileSelect(files) {
+        if (!files || !files.length) return;
+        const file = files[0];
+        const lower = file.name.toLowerCase();
+        if (!DEFECT_EXTENSIONS.some(ext => lower.endsWith(ext))) {
+            this._showError(`invalid file type: "${file.name}"\nexpected: .jpg .png .webp .bmp .tiff`);
+            return;
+        }
+        this._process(file);
+    }
+
+    async _process(file) {
+        this._showLoading();
+        try {
+            const result = await this.api.uploadImage(file);
+            this._defectData = result.defect_detection;
+            this._showResult(result.defect_detection, result.filename || file.name);
+        } catch (err) {
+            console.error('[defect]', err);
+            this._showError(err.message);
+        }
+    }
+
+    _showResult(detection, filename) {
+        this._stopProgress();
+        this.uploadSection.classList.add('hidden');
+        this.statusSection.classList.add('hidden');
+        this.resultSection.classList.remove('hidden');
+        this.fileInfo.textContent = filename || 'output';
+
+        const threshold = detection && detection.detection_threshold;
+        const hasThreshold = typeof threshold === 'number';
+        if (this.thresholdMeta) this.thresholdMeta.classList.toggle('hidden', !hasThreshold);
+        if (this.thresholdInfo && hasThreshold) this.thresholdInfo.textContent = threshold.toFixed(2);
+
+        this.defectContent.innerHTML = this._renderDetection(detection || {});
+    }
+
+    _renderDetection(detection) {
+        const defectType = detection.defect_type || 'unknown';
+        const confidence = typeof detection.confidence === 'number' ? detection.confidence : 0;
+        const detections = Array.isArray(detection.detections) ? detection.detections : [];
+
+        // Best confidence per distinct class, so a near-tie is not presented as certainty.
+        const byClass = new Map();
+        for (const d of detections) {
+            const prev = byClass.get(d.defect_type);
+            if (prev === undefined || d.confidence > prev) byClass.set(d.defect_type, d.confidence);
+        }
+        const ranked = [...byClass.entries()].sort((a, b) => b[1] - a[1]);
+
+        if (defectType === 'no_defect') {
+            return `<div class="defect-headline defect-none">no_defect</div>
+                <p class="defect-sub">no region scored above the detection threshold</p>
+                <p class="defect-caveat">// not a clean-surface verdict — this detector has not been calibrated on
+defect-free surfaces. treat this as "nothing detected above threshold", not "surface is clean".</p>`;
+        }
+
+        const also = ranked
+            .filter(([cls]) => cls !== defectType)
+            .map(([cls, score]) => `${this._escHtml(cls)} ${score.toFixed(2)}`);
+        const alsoLine = also.length
+            ? `<p class="defect-also">also detected: ${also.join(' · ')}</p>`
+            : '';
+
+        const rows = detections.map(d => `<tr>
+                <td class="defect-cls">${this._escHtml(d.defect_type ?? '—')}</td>
+                <td class="defect-conf">${typeof d.confidence === 'number' ? d.confidence.toFixed(4) : '—'}</td>
+                <td class="defect-box">${this._formatBox(d.box)}</td>
+            </tr>`).join('');
+
+        const table = detections.length
+            ? `<table class="defect-table">
+                    <thead><tr><th>class</th><th>confidence</th><th>box [x1, y1, x2, y2]</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>`
+            : `<p class="defect-caveat">// no boxes returned above threshold</p>`;
+
+        return `<div class="defect-headline">${this._escHtml(defectType)}</div>
+            <p class="defect-confidence">confidence: ${confidence.toFixed(2)}</p>
+            ${alsoLine}
+            <p class="defect-caveat">// headline is the top-scoring box; a near-tie is possible. boxes below are in image pixels.</p>
+            ${table}`;
+    }
+
+    _formatBox(box) {
+        if (!Array.isArray(box)) return '—';
+        return box.map(v => (typeof v === 'number' ? Math.round(v) : v)).join(', ');
+    }
+
+    _escHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
+
+    async _copy() {
+        const text = JSON.stringify(this._defectData, null, 2);
+        try {
+            await navigator.clipboard.writeText(text);
+            this.btnCopy.textContent = 'copied!';
+            setTimeout(() => { this.btnCopy.textContent = 'copy_json'; }, 2000);
+        } catch {
+            this.btnCopy.textContent = 'failed';
+            setTimeout(() => { this.btnCopy.textContent = 'copy_json'; }, 2000);
+        }
+    }
+}
+
 // ─── API Health Check ────────────────────────────────────────
 async function checkHealth() {
     const statusText = document.querySelector('.status-text');
@@ -477,5 +624,6 @@ document.addEventListener('DOMContentLoaded', () => {
     new SidebarRouter();
     new TranscriptPanelManager();
     new BillPanelManager();
+    new DefectPanelManager();
     checkHealth();
 });

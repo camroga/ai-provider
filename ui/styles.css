@@ -322,6 +322,12 @@ section, .service-panel > div {
 
 .zone-sub .link:hover { text-decoration: underline; }
 
+/* Test-image URLs above the defect drop zone: raw GitHub URLs are ~115 chars,
+   which overflows the 820px panel even on desktop, not just at 700px. */
+#d-sample-images { margin-bottom: 1rem; }
+
+.zone-sub.url-line { overflow-wrap: anywhere; }
+
 .zone-format {
     display: inline-block;
     font-size: 10px;
@@ -368,6 +374,13 @@ section, .service-panel > div {
     color: var(--green);
     animation: blink 1s step-end infinite;
     margin-left: 4px;
+}
+
+.loading-note {
+    font-size: 11px;
+    color: var(--comment);
+    font-style: italic;
+    margin-top: 0.5rem;
 }
 
 @keyframes blink {
@@ -488,6 +501,91 @@ section, .service-panel > div {
     white-space: pre-wrap;
 }
 
+/* Defect result: headline class + detections */
+.defect-result {
+    border-left-color: var(--orange);
+    white-space: normal;
+}
+
+.defect-headline {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--green);
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+}
+
+.defect-headline.defect-none {
+    color: var(--text-dim);
+}
+
+.defect-sub {
+    font-size: 12px;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+}
+
+.defect-confidence {
+    font-size: 13px;
+    color: var(--orange);
+    margin-bottom: 0.35rem;
+}
+
+.defect-also {
+    font-size: 12px;
+    color: var(--text);
+    margin-bottom: 0.35rem;
+}
+
+.defect-caveat {
+    font-size: 11px;
+    color: var(--comment);
+    font-style: italic;
+    margin: 0.5rem 0 1rem;
+}
+
+.defect-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.defect-table thead th {
+    text-align: left;
+    font-weight: 400;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-dim);
+    padding: 0.25rem 0.5rem;
+    border-bottom: 1px solid var(--divider-mid);
+}
+
+.defect-table td {
+    padding: 0.3rem 0.5rem;
+    line-height: 1.6;
+    border-bottom: 1px solid var(--divider);
+    vertical-align: top;
+}
+
+.defect-table tr:last-child td {
+    border-bottom: none;
+}
+
+.defect-table .defect-cls {
+    color: var(--text-bright);
+}
+
+.defect-table .defect-conf {
+    color: var(--orange);
+    white-space: nowrap;
+}
+
+.defect-table .defect-box {
+    color: var(--text-dim);
+    white-space: nowrap;
+}
+
 /* ===================== SCROLLBAR ================ */
 
 ::-webkit-scrollbar            { width: 5px; }
@@ -543,15 +641,69 @@ section, .service-panel > div {
 @media (max-width: 700px) {
     :root { --sidebar-w: 0px; }
 
+    /* Phones / narrow windows: the sidebar used to be display:none with no
+       replacement, which left only the default transcript panel reachable —
+       bill_scan and defect_scan could not be opened at all. Collapse it into
+       a horizontally scrollable top tab bar instead. */
     #dashboard {
         grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
     }
 
     #sidebar {
+        flex-direction: row;
+        align-items: stretch;
+        width: 100%;
+        height: auto;
+        padding: 0;
+        border-right: none;
+        border-bottom: 1px solid var(--divider);
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .sidebar-brand,
+    .sidebar-divider,
+    .sidebar-spacer,
+    .sidebar-footer,
+    .nav-label {
         display: none;
     }
 
+    #sidebar-nav {
+        display: flex;
+        flex-direction: row;
+        gap: 0.25rem;
+        padding: 0.35rem 0.5rem;
+        min-width: max-content;
+    }
+
+    .nav-item {
+        width: auto;
+        align-items: center;
+        min-height: 44px;
+        border-left: none;
+        border-bottom: 2px solid transparent;
+        padding: 0.55rem 0.75rem;
+        white-space: nowrap;
+    }
+
+    .nav-item.active {
+        border-bottom-color: var(--green);
+    }
+
+    .nav-icon { margin-top: 0; }
+
+    .nav-badge { display: none; }
+
+    #main-content {
+        height: auto;
+        min-height: 0;
+    }
+
     .service-panel {
+        min-height: 0;
         padding: 1.25rem 1.25rem 3rem;
     }
 }
