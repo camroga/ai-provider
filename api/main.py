@@ -14,6 +14,7 @@ from api.get_defect_detection_image import (
     InferenceGate,
     router as defect_router,
 )
+from api.get_defect_detection_notebook import router as defect_notebook_router
 from api.get_transcript_from_audio import router as transcript_router
 from api.infrastructure.model_registry import model_registry
 from api.services.bill_recognition_service import BillRecognitionService
@@ -253,6 +254,7 @@ def create_app() -> FastAPI:
     app.include_router(transcript_router, prefix="/api/v1")
     app.include_router(bill_router, prefix="/api/v1")
     app.include_router(defect_router, prefix="/api/v1")
+    app.include_router(defect_notebook_router, prefix="/api/v1")
 
     # Health check: always 200 while the API process is up so the dashboard
     # footer stays "connected"; per-service state tells an operator why a

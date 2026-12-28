@@ -1,6 +1,7 @@
 // ============================================================
 //  ALL-IN-AI PROVIDER — Dashboard Edition
 //  Services: Audio Transcription + Bill Recognition + Surface Defect Detection
+//  Defect service views: detect (served model) + notebook (defect_detection.ipynb)
 // ============================================================
 
 // ─── Sidebar Router ──────────────────────────────────────────
@@ -31,6 +32,9 @@ class SidebarRouter {
         this._panels.forEach(panel => {
             panel.classList.toggle('hidden', panel.id !== panelId);
         });
+
+        // Let lazy views (e.g. the notebook tab) load only when shown.
+        document.dispatchEvent(new CustomEvent('panel:activated', { detail: { panelId } }));
     }
 }
 
@@ -485,9 +489,55 @@ class DefectPanelManager extends BasePanelManager {
         this.fileInfo = this._el('file-info');
         this.thresholdMeta = this._el('threshold-meta');
         this.thresholdInfo = this._el('threshold-info');
+        this.tabDetect = this._el('tab-detect');
+        this.tabNotebook = this._el('tab-notebook');
+        this.viewDetect = this._el('view-detect');
+        this.viewNotebook = this._el('view-notebook');
         this._defectData = null;
         this._bindBase();
         this.btnCopy.addEventListener('click', () => this._copy());
+        this.tabDetect.addEventListener('click', () => this.showView('detect'));
+        this.tabNotebook.addEventListener('click', () => this.showView('notebook'));
+        this.tabDetect.parentElement.addEventListener('keydown', e => this._onTabKeydown(e));
+    }
+
+    // The notebook is a view of the defect service, not a sibling panel: the
+    // sidebar keeps one entry per API surface, the tab bar switches the view.
+    showView(name) {
+        const showNotebook = name === 'notebook';
+        this.tabDetect.classList.toggle('active', !showNotebook);
+        this.tabNotebook.classList.toggle('active', showNotebook);
+        this.tabDetect.setAttribute('aria-selected', showNotebook ? 'false' : 'true');
+        this.tabNotebook.setAttribute('aria-selected', showNotebook ? 'true' : 'false');
+        // Roving tabindex (WAI-ARIA APG tabs): Tab enters on the active tab and
+        // leaves the tablist; the inactive tab is reachable with arrow keys.
+        this.tabDetect.tabIndex = showNotebook ? -1 : 0;
+        this.tabNotebook.tabIndex = showNotebook ? 0 : -1;
+        this.viewDetect.classList.toggle('hidden', showNotebook);
+        this.viewNotebook.classList.toggle('hidden', !showNotebook);
+        // NotebookPanel listens for this to lazy-load the ~1 MB payload on
+        // first open; switching back to detect keeps the rendered cells.
+        if (showNotebook) {
+            document.dispatchEvent(new CustomEvent('panel:activated', { detail: { panelId: 'notebook-panel' } }));
+        }
+    }
+
+    // Arrow keys move focus only; activation stays manual (Enter/Space/click)
+    // because the notebook view fetches ~1 MB and must not load on focus.
+    _onTabKeydown(e) {
+        const tabs = [this.tabDetect, this.tabNotebook];
+        const current = tabs.indexOf(document.activeElement);
+        if (current === -1) return;
+        let next;
+        switch (e.key) {
+            case 'ArrowRight': next = tabs[(current + 1) % tabs.length]; break;
+            case 'ArrowLeft': next = tabs[(current - 1 + tabs.length) % tabs.length]; break;
+            case 'Home': next = tabs[0]; break;
+            case 'End': next = tabs[tabs.length - 1]; break;
+            default: return;
+        }
+        e.preventDefault();
+        next.focus();
     }
 
     _onFileSelect(files) {
@@ -600,6 +650,214 @@ defect-free surfaces. treat this as "nothing detected above threshold", not "sur
     }
 }
 
+// ─── Defect Notebook API ─────────────────────────────────────
+// The payload is ~1 MB and the render is server-side, so a hung request must
+// fail into the panel's error state instead of leaving the loading screen up.
+const NOTEBOOK_TIMEOUT_MS = 15000;
+
+class NotebookAPI {
+    constructor(baseUrl = '/api/v1', timeoutMs = NOTEBOOK_TIMEOUT_MS) {
+        this.baseUrl = baseUrl;
+        this.timeoutMs = timeoutMs;
+    }
+
+    async load() {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+        try {
+            const res = await fetch(`${this.baseUrl}/defect-detection/notebook`, {
+                signal: controller.signal,
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.detail || `server returned ${res.status}`);
+            }
+            return await res.json();
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                throw new Error(`notebook request timed out after ${this.timeoutMs / 1000}s`);
+            }
+            throw err;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+}
+
+// ─── Defect Notebook Panel ───────────────────────────────────
+class NotebookPanel {
+    constructor() {
+        this.api = new NotebookAPI();
+        this.loadingState = document.getElementById('n-loading');
+        this.errorState = document.getElementById('n-error');
+        this.errorMessage = document.getElementById('n-error-message');
+        this.btnRetry = document.getElementById('n-btn-retry');
+        this.emptyState = document.getElementById('n-empty');
+        this.cellsEl = document.getElementById('n-cells');
+        this.metaEl = document.getElementById('n-meta');
+        this.modelStrip = document.getElementById('n-model');
+        this.modelLine = document.getElementById('n-model-line');
+        this._loaded = false;
+        this._loading = false;
+
+        this.btnRetry.addEventListener('click', () => this._ensureLoaded());
+        // Lazy: the notebook is ~1 MB of cells + images, so fetch it only
+        // when the defect service's notebook view is first opened.
+        document.addEventListener('panel:activated', e => {
+            if (e.detail.panelId === 'notebook-panel') this._ensureLoaded();
+        });
+    }
+
+    _ensureLoaded() {
+        if (this._loaded || this._loading) return;
+        this._load();
+    }
+
+    async _load() {
+        this._loading = true;
+        this._showLoading();
+        try {
+            const notebook = await this.api.load();
+            this._render(notebook);
+            // Only after a successful render, so a throw in _render leaves
+            // retry / re-opening the tab able to fetch and try again.
+            this._loaded = true;
+        } catch (err) {
+            console.error('[notebook]', err);
+            this._showError(err.message);
+        } finally {
+            this._loading = false;
+        }
+    }
+
+    _hideStates() {
+        this.loadingState.classList.add('hidden');
+        this.errorState.classList.add('hidden');
+        this.emptyState.classList.add('hidden');
+        this.cellsEl.classList.add('hidden');
+        this.modelStrip.classList.add('hidden');
+    }
+
+    _showLoading() {
+        this._hideStates();
+        this.loadingState.classList.remove('hidden');
+    }
+
+    _showError(message) {
+        this._hideStates();
+        this.errorState.classList.remove('hidden');
+        this.errorMessage.textContent = message;
+    }
+
+    _render(notebook) {
+        const cells = Array.isArray(notebook.cells) ? notebook.cells : [];
+        const frag = document.createDocumentFragment();
+        cells.forEach(cell => frag.appendChild(this._renderCell(cell)));
+
+        this.cellsEl.textContent = '';
+        this.cellsEl.appendChild(frag);
+
+        this._hideStates();
+        this._renderModel(notebook.model);
+        if (cells.length) {
+            this.cellsEl.classList.remove('hidden');
+        } else {
+            this.emptyState.classList.remove('hidden');
+        }
+
+        const summary = notebook.summary || {};
+        const parts = [];
+        if (summary.code_cells != null) parts.push(`${summary.code_cells} code cells`);
+        if (summary.markdown_cells != null) parts.push(`${summary.markdown_cells} markdown cells`);
+        if (summary.images != null) parts.push(`${summary.images} figures`);
+        if (notebook.format) parts.push(`nbformat ${notebook.format}`);
+        if (summary.truncated) parts.push('truncated');
+        this.metaEl.textContent = parts.length ? `// ${parts.join(' · ')}` : '';
+    }
+
+    // One line: which checkpoint is served and its held-out numbers, straight
+    // from models/pruning/pruned_model_40.json via the API's `model` block.
+    _renderModel(model) {
+        if (!model || typeof model !== 'object') return;
+        const num = v => (typeof v === 'number' && Number.isFinite(v)) ? v.toFixed(4) : null;
+        const pruning = model.pruning || {};
+        const metrics = model.test_metrics || {};
+        const shipped = metrics.shipped_pruned || {};
+        const baseline = metrics.baseline_best_model || {};
+
+        const ratio = typeof pruning.ratio === 'number'
+            ? `${Math.round(pruning.ratio * 100)}%` : null;
+        const dataset = typeof metrics.dataset === 'string'
+            ? metrics.dataset.split(' (')[0] : null;
+        const map = num(shipped.map);
+        const map50 = num(shipped.map_50);
+        const base = num(baseline.map);
+
+        const parts = ['served model'];
+        if (model.artifact) parts.push(model.artifact);
+        if (ratio) {
+            const dense = pruning.sparse_storage === false ? ' (no size/latency gain)' : '';
+            parts.push(`${ratio} unstructured pruning${dense}`);
+        }
+        if (dataset) parts.push(dataset);
+        if (metrics.split) parts.push(metrics.split);
+        if (map !== null) parts.push(`mAP ${map} · mAP@50 ${map50 || 'n/a'}` + (base ? ` (baseline ${base})` : ''));
+
+        this.modelLine.textContent = parts.join(' · ');
+        this.modelStrip.classList.remove('hidden');
+    }
+
+    _renderCell(cell) {
+        const el = document.createElement('article');
+
+        if (cell.type === 'markdown') {
+            el.className = 'nb-cell nb-markdown';
+            // Server-side sanitised HTML (allow-listed tags, no raw HTML).
+            el.innerHTML = cell.html || '';
+            return el;
+        }
+
+        el.className = 'nb-cell nb-code';
+        const prompt = document.createElement('div');
+        prompt.className = 'nb-prompt';
+        const count = cell.execution_count;
+        prompt.textContent = `In [${count != null ? count : ' '}]:`;
+        el.appendChild(prompt);
+
+        const source = document.createElement('pre');
+        source.className = 'nb-source';
+        const code = document.createElement('code');
+        code.textContent = cell.source || '';
+        source.appendChild(code);
+        el.appendChild(source);
+
+        const outputs = Array.isArray(cell.outputs) ? cell.outputs : [];
+        if (outputs.length) {
+            const outWrap = document.createElement('div');
+            outWrap.className = 'nb-outputs';
+            outputs.forEach(output => outWrap.appendChild(this._renderOutput(output)));
+            el.appendChild(outWrap);
+        }
+        return el;
+    }
+
+    _renderOutput(output) {
+        if (output.type === 'image' && typeof output.data_uri === 'string'
+            && output.data_uri.startsWith('data:image/')) {
+            const img = document.createElement('img');
+            img.className = 'nb-image';
+            img.src = output.data_uri;
+            img.alt = 'notebook output figure';
+            img.loading = 'lazy';
+            return img;
+        }
+        const pre = document.createElement('pre');
+        pre.className = output.type === 'error' ? 'nb-output nb-error' : 'nb-output';
+        pre.textContent = output.text || '';
+        return pre;
+    }
+}
+
 // ─── API Health Check ────────────────────────────────────────
 async function checkHealth() {
     const statusText = document.querySelector('.status-text');
@@ -625,5 +883,6 @@ document.addEventListener('DOMContentLoaded', () => {
     new TranscriptPanelManager();
     new BillPanelManager();
     new DefectPanelManager();
+    new NotebookPanel();
     checkHealth();
 });

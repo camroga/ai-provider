@@ -23,6 +23,9 @@ dghs-imgutils
 onnxruntime
 
 # Utilities
+# Renders the defect detection notebook's markdown cells for the dashboard
+# (api/infrastructure/notebook_renderer.py).
+markdown
 sentencepiece
 protobuf
 vosk
